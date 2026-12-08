@@ -25,6 +25,7 @@ import {
 import { deselectIds } from "../store/selection";
 import { createPresence } from "../lib/motion";
 import { Icon, ICONS } from "./Icon";
+import { truncTipEvent } from "../lib/truncTip";
 
 export function MoveToPlaylistDialog() {
   // Fechar não desmonta na hora (A46): o diálogo sai em --dur-med, como a
@@ -45,7 +46,7 @@ export const STALL_MS = 30_000;
 interface Job { ids: string[]; target: string }
 
 function MoveDialogBody(props: { req: MoveRequest; leaving?: boolean }) {
-  const [names] = createResource(() => libListPlaylists());
+  const [names, { refetch: refetchNames }] = createResource(() => libListPlaylists());
   const [query, setQuery] = createSignal("");
   const [phase, setPhase] = createSignal<Phase>("pick");
   const [dest, setDest] = createSignal("");
@@ -63,9 +64,13 @@ function MoveDialogBody(props: { req: MoveRequest; leaving?: boolean }) {
   const total = () => props.req.tracks.length;
   // Pasta atual de cada faixa (genre = pasta de 1º nível): marcada na lista.
   const current = createMemo(() => new Set(props.req.tracks.map((t) => t.genre_name).filter(Boolean) as string[]));
-  const filtered = createMemo(() => filterPlaylists(names() ?? [], query()));
-  const candidate = createMemo(() => newFolderCandidate(names() ?? [], query()));
-  const collision = createMemo(() => existingFolderMatch(names() ?? [], query()));
+  // Resource com erro LANÇA ao ser lido: os memos abaixo derrubavam o
+  // diálogo e a mensagem de erro nunca aparecia. Com erro, lista vazia aqui
+  // e a mensagem (com Tentar de novo) no lugar da lista.
+  const list = () => (names.error ? [] : names() ?? []);
+  const filtered = createMemo(() => filterPlaylists(list(), query()));
+  const candidate = createMemo(() => newFolderCandidate(list(), query()));
+  const collision = createMemo(() => existingFolderMatch(list(), query()));
   const onlyCurrent = (n: string) => current().size === 1 && current().has(n);
 
   const close = () => {
@@ -181,9 +186,11 @@ function MoveDialogBody(props: { req: MoveRequest; leaving?: boolean }) {
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
+    // Sem a lista de pastas não dá para saber se o nome já existe.
+    if (names.error) return;
     // Nome exato existente > primeira da lista filtrada > pasta nova (confirma).
     const q = query().trim().toLowerCase();
-    const exact = (names() ?? []).find((n) => n.toLowerCase() === q);
+    const exact = list().find((n) => n.toLowerCase() === q);
     const first = filtered().find((n) => !onlyCurrent(n));
     const c = candidate();
     if (exact) pick(exact);
@@ -238,18 +245,27 @@ function MoveDialogBody(props: { req: MoveRequest; leaving?: boolean }) {
                   {props.req.label ? `${props.req.label} · ` : ""}{plural(total(), "faixa", "faixas")}
                 </div>
                 <Show when={!names.error} fallback={
-                  <div class="move-dlg__msg move-dlg__msg--err">Não foi possível ler as pastas de ~/Music.</div>
+                  <div class="move-dlg__collide move-dlg__msg--err" role="alert">
+                    <span>Não consegui ler as pastas de ~/Music.</span>
+                    <button type="button" class="crate-btn" onClick={() => void refetchNames()}>Tentar de novo</button>
+                  </div>
                 }>
                   <Show when={names.loading}>
                     <div class="move-dlg__msg">Carregando as pastas…</div>
                   </Show>
                   <Show when={candidate()}>
                     {(c) => (
-                      <button type="button" class="palette__item move-dlg__item" onClick={() => pick(c(), true)}>
+                      <button
+                        type="button"
+                        class="palette__item move-dlg__item"
+                        onClick={() => pick(c(), true)}
+                        onPointerEnter={truncTipEvent}
+                        onFocus={truncTipEvent}
+                      >
                         <span class="palette__item-icon"><Icon name={ICONS.folderPlus} /></span>
                         <span class="palette__item-text">
-                          <span class="palette__item-title">Nova pasta “{c()}”</span>
-                          <span class="palette__item-sub">
+                          <span class="palette__item-title" data-trunc>Nova pasta “{c()}”</span>
+                          <span class="palette__item-sub" data-trunc>
                             {c() === query().trim() ? `~/Music/${c()}` : `será criada como ~/Music/${c()}`}
                           </span>
                         </span>
@@ -278,10 +294,12 @@ function MoveDialogBody(props: { req: MoveRequest; leaving?: boolean }) {
                         class="palette__item move-dlg__item"
                         disabled={onlyCurrent(n)}
                         onClick={() => pick(n)}
+                        onPointerEnter={truncTipEvent}
+                        onFocus={truncTipEvent}
                       >
                         <span class="palette__item-icon"><Icon name={ICONS.folder} /></span>
                         <span class="palette__item-text">
-                          <span class="palette__item-title">{n}</span>
+                          <span class="palette__item-title" data-trunc>{n}</span>
                         </span>
                         <Show when={current().has(n)}>
                           <span class="palette__item-hint">atual</span>
@@ -344,7 +362,9 @@ function MoveDialogBody(props: { req: MoveRequest; leaving?: boolean }) {
             <Match when={phase() === "done"}>
               <div class="move-dlg__body" aria-live="polite">
                 <p class="move-dlg__line">
-                  <Icon name={(report()?.failed ?? 0) > 0 || (report()?.pending ?? 0) > 0 ? ICONS.alert : ICONS.check} size={14} />
+                  <span class="move-dlg__mark" data-tone={(report()?.failed ?? 0) > 0 ? "err" : (report()?.pending ?? 0) > 0 ? "warn" : "ok"}>
+                    <Icon name={(report()?.failed ?? 0) > 0 || (report()?.pending ?? 0) > 0 ? ICONS.alert : ICONS.check} size={14} />
+                  </span>
                   <span>{report() ? (mode() === "undo" ? undoSummaryText(report()!) : summaryText(report()!)) : ""}</span>
                   <span class="move-dlg__dest">
                     {mode() === "undo" ? (dest() ? `para ${dest()}` : "para as pastas de origem") : `em ${dest()}`}

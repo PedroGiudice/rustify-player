@@ -5,9 +5,15 @@
 import { Show, onCleanup, onMount } from "solid-js";
 import { dismissToast, pauseToast, resumeToast, runToastAction, toast } from "../store/toast";
 import { isTypingContext } from "../lib/keyboard";
+import { createPresence } from "../lib/motion";
+import { truncTipEvent } from "../lib/truncTip";
 import { Icon, ICONS } from "./Icon";
 
 export function Toast() {
+  // Sai por opacidade em --dur-med em vez de sumir num corte (o mesmo
+  // createPresence do Mover e da barra de seleção). Aviso novo por cima do
+  // velho troca na hora, com a entrada do novo.
+  const shown = createPresence(toast);
   // Ctrl+Z (Cmd+Z) aciona o Desfazer do aviso na tela: a gaveta da fila é
   // modal e prende o Tab, então o botão do aviso não é alcançável pelo teclado.
   onMount(() => {
@@ -23,18 +29,19 @@ export function Toast() {
 
   return (
     <div class="toast-region" role="status" aria-live="polite">
-      <Show when={toast()} keyed>
+      <Show when={shown.value()} keyed>
         {(t) => (
           <div
             class="toast"
-            onPointerEnter={pauseToast}
+            data-leaving={shown.leaving() ? "true" : undefined}
+            onPointerEnter={(e) => { truncTipEvent(e); pauseToast(); }}
             onPointerLeave={resumeToast}
             onFocusIn={pauseToast}
             onFocusOut={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resumeToast();
             }}
           >
-            <span class="toast__msg">{t.message}</span>
+            <span class="toast__msg" data-trunc>{t.message}</span>
             <Show when={t.action}>
               {(a) => (
                 <button type="button" class="toast__action" title={`${a().label} (Ctrl+Z)`} onClick={runToastAction}>

@@ -46,6 +46,29 @@ export function stationOf(trackId: string): { id: string; name?: string } | null
   return { id: sid, name: player.queueSource.name };
 }
 
+const EDGE = 8;
+
+/** Onde o menu abre. Sem espaço embaixo (ou à direita), vira para o outro
+    lado do ponto de abertura, como o menu do sistema: pelo "Mais opções" da
+    barra do player, encostar o menu na borda punha a lista por cima do
+    próprio botão e do cursor. Pelo teclado, sobe acima do gatilho. Só
+    quando nem o outro lado cabe, encosta na borda. */
+export function placeMenu(
+  st: Pick<import("../store/contextMenu").TrackMenuState, "x" | "y" | "anchor">,
+  w: number, h: number, vw: number, vh: number,
+): { x: number; y: number } {
+  let x = st.x;
+  if (x + w > vw - EDGE) {
+    x = !st.anchor && st.x - w >= EDGE ? st.x - w : Math.max(EDGE, vw - w - EDGE);
+  }
+  let y = st.y;
+  if (y + h > vh - EDGE) {
+    const flipTop = st.anchor ? st.anchor.top - h - 4 : st.y - h;
+    y = flipTop >= EDGE ? flipTop : Math.max(EDGE, vh - h - EDGE);
+  }
+  return { x, y };
+}
+
 export function TrackContextMenu() {
   let menuEl: HTMLDivElement | undefined;
   const [liked, setLikedLocal] = createSignal(false);
@@ -68,14 +91,7 @@ export function TrackContextMenu() {
     requestAnimationFrame(() => {
       if (!menuEl || trackMenu() !== st) return;
       const r = menuEl.getBoundingClientRect();
-      const vw = window.innerWidth, vh = window.innerHeight;
-      const below = st.y + r.height > vh;
-      setPos({
-        x: st.x + r.width > vw ? Math.max(8, vw - r.width - 8) : st.x,
-        y: !below ? st.y
-          : st.anchor && st.anchor.top - r.height - 4 >= 8 ? st.anchor.top - r.height - 4
-          : Math.max(8, vh - r.height - 8),
-      });
+      setPos(placeMenu(st, r.width, r.height, window.innerWidth, window.innerHeight));
       if (st.anchor) items()[0]?.focus();
       else menuEl.focus({ preventScroll: true });
     });

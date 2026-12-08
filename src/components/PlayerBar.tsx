@@ -44,6 +44,7 @@ import { navigate, route } from "../router";
 import { describeFile, qualityBadge } from "../lib/quality";
 import { fmtDur, plural } from "../lib/format";
 import { createSwapKey } from "../lib/motion";
+import { truncTipEvent } from "../lib/truncTip";
 
 // Re-export para que outros call-sites possam importar daqui.
 export { CMD_PALETTE_EVENT };
@@ -64,6 +65,18 @@ const SEEK_STEP_SECS = 5;
 const SEEK_PAGE_SECS = 30;
 const VOL_STEP = 0.05;
 const VOL_PAGE = 0.2;
+/** Roda do mouse no volume: um "dente" (~50 px de deltaY no WebKitGTK; o
+    trackpad manda deltas pequenos e acumula) vale um passo de teclado. */
+export const WHEEL_NOTCH_PX = 50;
+
+/** Passos inteiros de volume para o deltaY acumulado; devolve o resto que
+    fica guardado para o próximo evento. Roda para cima (deltaY < 0) sobe. */
+export function wheelSteps(acc: number, deltaY: number, deltaMode: number): { steps: number; rest: number } {
+  const px = deltaMode === 1 ? deltaY * 40 : deltaMode === 2 ? deltaY * 400 : deltaY;
+  const total = acc + px;
+  const n = Math.trunc(total / WHEEL_NOTCH_PX);
+  return { steps: -n, rest: total - n * WHEEL_NOTCH_PX };
+}
 
 /** Novo valor de um slider para a tecla, ou null se a tecla não é do
     slider. Setas pra direita/cima sobem; esquerda/baixo descem. */
@@ -447,6 +460,18 @@ export function PlayerBar() {
     changeVolume(Math.round(next * 100) / 100).catch(console.error);
   }
 
+  // Roda do mouse sobre o mudo ou o trilho: mesmo passo das setas.
+  let wheelAcc = 0;
+  function onVolWheel(e: WheelEvent) {
+    e.preventDefault();
+    const { steps, rest } = wheelSteps(wheelAcc, e.deltaY, e.deltaMode);
+    wheelAcc = rest;
+    if (!steps) return;
+    const cur = player.isMuted ? 0 : player.volume;
+    const next = Math.max(0, Math.min(1, cur + steps * VOL_STEP));
+    changeVolume(Math.round(next * 100) / 100).catch(console.error);
+  }
+
   // ── Seek com a forma da música ────────────────────────────────
   // Com o perfil de volume da faixa (lib_track_profile), o trilho de 3 px
   // vira o contorno da música inteira; sem perfil, fica o trilho de sempre.
@@ -692,7 +717,12 @@ export function PlayerBar() {
       <div class="playerbar__grid">
 
       {/* ── Esquerdo: cover + meta + like + more ── */}
-      <div class="pb-left">
+      {/* A capa leva ao Now Playing como o título (o cursor de mão já
+          prometia isso e o clique não fazia nada). */}
+      <div
+        class="pb-left"
+        onClick={(e) => { if ((e.target as Element).closest?.(".pb-cover")) navigate("/now-playing"); }}
+      >
         <Show
           when={player.currentTrack}
           fallback={
@@ -720,6 +750,7 @@ export function PlayerBar() {
           class="pb-meta"
           data-swap={swapKey()}
           onClick={() => navigate("/now-playing")}
+          onPointerEnter={truncTipEvent}
           onContextMenu={(e) => {
             // Mesmo menu Solid das linhas de faixa e do "More" do Now
             // Playing. O showPlayerMenu legado (src/js) não tem CSS no
@@ -727,7 +758,7 @@ export function PlayerBar() {
             if (player.currentTrack) openTrackMenu(e, player.currentTrack);
           }}
         >
-          <span class="pb-title" id="pb-title">
+          <span class="pb-title" id="pb-title" data-trunc>
             {player.currentTrack?.title ?? "—"}
           </span>
           <span class="pb-artist" id="pb-artist">
@@ -749,7 +780,7 @@ export function PlayerBar() {
                 1ª<span class="pb-src__rest"> escuta</span>
               </span>
             </Show>
-            <span class="pb-artist__text">
+            <span class="pb-artist__text" data-trunc>
               {player.currentTrack?.artist_name ?? "—"}
               <Show when={player.currentTrack?.album_title}>
                 {(album) => <> · {album()}</>}
@@ -884,7 +915,7 @@ export function PlayerBar() {
         </div>
 
         <div class="pb-seek">
-          <span class="pb-time" id="pb-time-current">
+          <span class="pb-time pb-time--cur" id="pb-time-current">
             {fmtDur(player.positionSecs * 1000)}
           </span>
           <div
@@ -920,7 +951,7 @@ export function PlayerBar() {
               <div class="progress__thumb" id="pb-progress-thumb" />
             </div>
           </div>
-          <span class="pb-time" id="pb-time-total">
+          <span class="pb-time pb-time--total" id="pb-time-total">
             {fmtDur(player.durationSecs * 1000)}
           </span>
         </div>
@@ -941,7 +972,7 @@ export function PlayerBar() {
             aria-label={techTitle()}
           >
             <span class="pb-tech__dot" />
-            <span>{badge().label}</span>
+            <span class="pb-tech__q">{badge().label}</span>
             <span class="pb-tech__sep">·</span>
             <span class="pb-tech__dsp">{dspSummary()}</span>
           </div>
@@ -982,7 +1013,7 @@ export function PlayerBar() {
           </Show>
         </div>
 
-        <div class="pb-vol">
+        <div class="pb-vol" onWheel={onVolWheel}>
           <button
             class="pb-btn"
             id="pb-vol-btn"
@@ -1005,11 +1036,15 @@ export function PlayerBar() {
             aria-valuemin="0"
             aria-valuemax="100"
             aria-valuenow={Math.round(volPct())}
-            aria-valuetext={player.isMuted ? "muted" : `${Math.round(volPct())}%`}
+            aria-valuetext={player.isMuted ? "silenciado" : `${Math.round(volPct())}%`}
             onPointerDown={onVolPointerDown}
             onKeyDown={onVolKeyDown}
           >
             <div class="progress__fill" id="pb-vol-fill" style={{ width: `${volPct()}%` }} />
+            {/* Mesmo thumb do seek: só no hover ou no foco de teclado. */}
+            <div class="progress__head" style={{ transform: `translateX(${volPct()}%)` }}>
+              <div class="progress__thumb" />
+            </div>
           </div>
         </div>
       </div>

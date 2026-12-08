@@ -16,7 +16,21 @@ describe("Toast", () => {
     expect(toast()).not.toBeNull();
     vi.advanceTimersByTime(1);
     expect(toast()).toBeNull();
+    // Sai por opacidade (--dur-med): fica montado, marcado, até a saída acabar.
+    expect(container.querySelector(".toast")?.getAttribute("data-leaving")).toBe("true");
+    vi.advanceTimersByTime(180);
     expect(container.querySelector(".toast")).toBeNull();
+  });
+
+  it("aviso novo durante a saída do anterior entra na hora, sem marca de saída", () => {
+    const { container } = render(() => <Toast />);
+    showToast({ message: "um" });
+    dismissToast();
+    vi.advanceTimersByTime(60);
+    showToast({ message: "dois" });
+    const el = container.querySelector(".toast")!;
+    expect(el.textContent).toContain("dois");
+    expect(el.hasAttribute("data-leaving")).toBe(false);
   });
 
   it("Desfazer roda a ação uma vez e fecha o aviso", () => {
