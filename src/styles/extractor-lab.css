@@ -2168,8 +2168,8 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
 
 /* Medidor de saída (LevelMeter): dois canais de 40x3 px, VU em carbono 3
    e pico retido em carbono 1. Instrumento da mesa de estúdio: discreto, ao
-   lado da pílula técnica. Trilho em line-2 (o tint sumia pausado, 1,15:1);
-   sem faixa, oculto guardando o lugar (A24). */
+   lado da pílula técnica. Trilho em carbono 8 (ver abaixo); sem faixa,
+   oculto guardando o lugar (A24). */
 .pb-meter { display: grid; gap: 2px; width: 40px; flex: none; }
 .pb-meter[data-empty] { visibility: hidden; }
 .pb-meter__ch {
