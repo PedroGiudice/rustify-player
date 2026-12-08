@@ -22,6 +22,7 @@ import { RELIEF_LINE_KEYS, glEngineWanted, glStatus } from "../gl/meta";
 import { GL_CANVAS, parseColor, type Rgb } from "../gl/palette";
 import { cssColorToRgb } from "../lib/color";
 import { glassSurface, lyricsInk, type LyricsInkVar } from "../lib/lyricsInk";
+import { heroInk, parseCssAlpha, type HeroInkVar } from "../lib/heroInk";
 import { navigate } from "../router";
 import { albumHref } from "../lib/albumRoute";
 import { isTypingContext } from "../lib/keyboard";
@@ -32,6 +33,25 @@ import { playAlone, shuffleAll } from "../lib/quickPlay";
 
 /** Acima disto o título do Now Playing para em 3 linhas (np__title--long). */
 const LONG_TITLE = 40;
+
+/** Onde a linha ativa da letra assenta: no meio da faixa que se lê inteira,
+    entre o fade de cima (RAIL_FADE_TOP px) e o começo do fade de baixo
+    (RAIL_FADE_BOTTOM da altura). Mesmos números da máscara de
+    .np__lyrics-viewport no extractor-lab.css; mudou lá, muda aqui. */
+const RAIL_FADE_TOP = 18;
+const RAIL_FADE_BOTTOM = 0.78;
+
+/** "96 kHz", "44,1 kHz": 44100 Hz não é "44". */
+function khzLabel(hz: number): string {
+  return (hz / 1000).toFixed(1).replace(".", ",").replace(/,0$/, "");
+}
+
+function channelsLabel(n: number | null | undefined): string | null {
+  if (!n) return null;
+  if (n === 1) return "mono";
+  if (n === 2) return "estéreo";
+  return `${n} canais`;
+}
 
 /** Now Playing sem faixa (A20): o que fazer em vez de um título vazio. */
 function EmptyMeta() {
@@ -202,6 +222,9 @@ export default function NowPlaying() {
   // sem eles vêm do :root do CSS, que só muda com rustify:theme-applied,
   // então são lidos uma vez por tema.
   const [ink, setInk] = createSignal<Partial<Record<LyricsInkVar, string>>>({});
+  // Herói (selo, título, ficha): véu + escala local medidos contra o pior
+  // fundo plausível (lib/heroInk.ts). Mesmos gatilhos do card.
+  const [hero, setHero] = createSignal<Partial<Record<HeroInkVar, string>>>({});
   const sheetVars = new Map<string, string>();
   const inlineVar = (name: string) => document.documentElement.style.getPropertyValue(name).trim();
   function rootVar(name: string): string {
@@ -214,7 +237,25 @@ export default function NowPlaying() {
     }
     return v;
   }
+  function measureHero() {
+    const rgb = (name: string) => cssColorToRgb(rootVar(name));
+    const h = heroInk({
+      gl: glActive(),
+      canvas: rgb("--bg-canvas"),
+      theme: {
+        "--fg-1": rgb("--fg-1"),
+        "--fg-2": rgb("--fg-2"),
+        "--fg-4": rgb("--fg-4"),
+        "--fg-5": rgb("--fg-5"),
+        "--fg-7": rgb("--fg-7"),
+      },
+      accent: rgb("--blue-fg"),
+      tagBg: parseCssAlpha(rootVar("--blue-bg")),
+    });
+    setHero(h?.vars ?? {});
+  }
   function measureInk() {
+    measureHero();
     const html = document.documentElement;
     const alpha = parseFloat(inlineVar("--lyrics-bg-alpha"));
     const brightness = parseFloat(inlineVar("--lyrics-bg-brightness"));
@@ -239,17 +280,23 @@ export default function NowPlaying() {
     cancelAnimationFrame(inkRaf);
     inkRaf = requestAnimationFrame(measureInk);
   };
+  // A primeira medição é síncrona: sem ela o herói pintaria um quadro com a
+  // escala crua do tema (título escuro sobre o preto do WebGL) antes do rAF.
+  let measuredOnce = false;
   createEffect(() => {
     glActive();
-    scheduleInk();
+    if (measuredOnce) { scheduleInk(); return; }
+    measuredOnce = true;
+    measureInk();
   });
   const onThemeApplied = () => {
     sheetVars.clear();
     scheduleInk();
   };
   // Capa nova muda ink e accent (adaptiveInk/adaptiveAccent): o store avisa
-  // depois de escrever. Só o WebGL mede contra eles.
-  const onInkApplied = () => { if (glActive()) scheduleInk(); };
+  // depois de escrever. O card só mede contra eles no WebGL; o selo do
+  // herói segue o acento nos dois motores.
+  const onInkApplied = () => scheduleInk();
   onMount(() => {
     window.addEventListener("rustify:tweaks-applied", scheduleInk);
     window.addEventListener("rustify:theme-applied", onThemeApplied);
@@ -439,7 +486,9 @@ export default function NowPlaying() {
     document.addEventListener("mouseup", onUp);
   }
 
-  // Auto-scroll: centro do RAIL VIEWPORT, nao do card todo (header sticky nao conta).
+  // Auto-scroll: a linha ativa assenta no meio da faixa legível do viewport
+  // (entre os dois fades da máscara), não no centro geométrico, que caía
+  // perto do fade de baixo.
   // Mede só quando a linha ativa ou a letra mudam, e quando o viewport muda
   // de tamanho (ResizeObserver no ref) — antes era um rAF eterno lendo
   // offsetTop a cada quadro (A22).
@@ -455,7 +504,9 @@ export default function NowPlaying() {
     }
     const line = railEl.children[i] as HTMLElement | undefined;
     if (!line) return;
-    const offset = line.offsetTop + line.offsetHeight / 2 - railViewportEl.clientHeight / 2;
+    const h = railViewportEl.clientHeight;
+    const target = (RAIL_FADE_TOP + h * RAIL_FADE_BOTTOM) / 2;
+    const offset = line.offsetTop + line.offsetHeight / 2 - target;
     railEl.style.transform = `translateY(${-Math.max(0, offset)}px)`;
   }
   createEffect(on([activeLine, lyrics], placeRail));
@@ -499,10 +550,14 @@ export default function NowPlaying() {
             pra deixar o bg vazar no modo "focused". */}
 
         <div class="np__corner">
-          <button title="Modo cinema (F)" onClick={toggleCinema}>
+          <button
+            title={cinema() ? "Sair do modo cinema (F)" : "Modo cinema (F)"}
+            aria-pressed={cinema()}
+            onClick={toggleCinema}
+          >
             <Icon name={cinema() ? ICONS.shrink : ICONS.expand} size={14} />
           </button>
-          <button title="Ajustes do espectro" onClick={openBgSettings}>
+          <button title="Ajustes do fundo" onClick={openBgSettings}>
             <Icon name={ICONS.settings} size={14} />
           </button>
           <button
@@ -519,7 +574,7 @@ export default function NowPlaying() {
             <Show
               when={player.currentTrack}
               fallback={
-                <CoverArt seed="empty" size="lg" class="np__cover" style={{ width: "200px", height: "200px" }} />
+                <CoverArt seed="empty" size="lg" class="np__cover" />
               }
             >
               {(t) => (
@@ -528,7 +583,6 @@ export default function NowPlaying() {
                   src={coverUrl(t().album_cover_path)}
                   size="lg"
                   class="np__cover"
-                  style={{ width: "200px", height: "200px" }}
                   crossfade
                 >
                   <Show when={player.techInfo.sampleRate}>
@@ -538,78 +592,100 @@ export default function NowPlaying() {
               )}
             </Show>
 
-            <div class="np__meta" ref={metaEl!} data-swap={swapKey()}>
-              <Show when={player.currentTrack} fallback={<EmptyMeta />}>
-                <div class="np__tags">
-                  {/* O ponto respira só tocando; pausado fica neutro (A12). */}
-                  <span class="np__tag-playing" data-playing={player.isPlaying ? "true" : "false"}>
-                    <span class="dot" />Tocando agora
-                  </span>
-                </div>
-                <h1
-                  class="np__title"
-                  classList={{ "np__title--long": longTitle() }}
-                  title={longTitle() ? player.currentTrack?.title : undefined}
-                >
-                  {player.currentTrack?.title}
-                </h1>
-                {/* Artista e álbum levam à página DA entidade (mesmas rotas do
-                    menu de contexto e da paleta), não à grade genérica; são
-                    <button> pra entrarem na ordem de Tab. */}
-                <Show when={player.currentTrack?.artist_name} fallback={<p class="np__artist">—</p>}>
-                  {(name) => (
-                    <button
-                      type="button"
-                      class="np__artist"
-                      onClick={() => navigate(`/artist/${encodeURIComponent(name())}`)}
-                    >
-                      {name()}
-                    </button>
-                  )}
-                </Show>
-                <Show when={player.currentTrack?.album_title} fallback={<p class="np__album">—</p>}>
-                  {(title) => (
-                    <button
-                      type="button"
-                      class="np__album"
-                      onClick={() => navigate(albumHref(title(), player.currentTrack?.artist_name))}
-                    >
-                      {title()}{player.currentTrack?.album_year ? ` · ${player.currentTrack.album_year}` : ""}
-                    </button>
-                  )}
-                </Show>
+            {/* Zona de leitura: o véu (::before) mora neste invólucro, que não
+                anima; o .np__meta dentro dele sobe na troca de faixa. A
+                escala --np-* vale para o bloco inteiro (lib/heroInk.ts). */}
+            <div
+              class="np__reading"
+              data-ink={glActive() ? "gl" : "2d"}
+              style={hero()}
+            >
+              <div class="np__meta" ref={metaEl!} data-swap={swapKey()}>
+                <Show when={player.currentTrack} fallback={<EmptyMeta />}>
+                  <div class="np__tags">
+                    {/* O ponto respira só tocando; pausado fica neutro (A12). */}
+                    <span class="np__tag-playing" data-playing={player.isPlaying ? "true" : "false"}>
+                      <span class="dot" />Tocando agora
+                    </span>
+                  </div>
+                  <h1
+                    class="np__title"
+                    classList={{ "np__title--long": longTitle() }}
+                    title={longTitle() ? player.currentTrack?.title : undefined}
+                  >
+                    {player.currentTrack?.title}
+                  </h1>
+                  {/* Artista e álbum levam à página DA entidade (mesmas rotas do
+                      menu de contexto e da paleta), não à grade genérica; são
+                      <button> pra entrarem na ordem de Tab. */}
+                  <Show when={player.currentTrack?.artist_name} fallback={<p class="np__artist">—</p>}>
+                    {(name) => (
+                      <button
+                        type="button"
+                        class="np__artist"
+                        onClick={() => navigate(`/artist/${encodeURIComponent(name())}`)}
+                      >
+                        {name()}
+                      </button>
+                    )}
+                  </Show>
+                  <Show when={player.currentTrack?.album_title} fallback={<p class="np__album">—</p>}>
+                    {(title) => (
+                      <button
+                        type="button"
+                        class="np__album"
+                        onClick={() => navigate(albumHref(title(), player.currentTrack?.artist_name))}
+                      >
+                        {title()}{player.currentTrack?.album_year ? ` · ${player.currentTrack.album_year}` : ""}
+                      </button>
+                    )}
+                  </Show>
 
-                <Show when={player.techInfo.sampleRate}>
-                  <div class="np__specs">
-                    <span><b>{Math.round((player.techInfo.sampleRate ?? 0) / 1000)}</b> kHz</span>
-                    {/* Faixa com qualidade medida diferente do arquivo (MP3 disfarçado,
-                        upsample de CD): o rótulo real no lugar do "24 bits". */}
-                    <Show when={badge().title} fallback={<span><b>{player.techInfo.bitDepth}</b> bits</span>}>
-                      <span title={badge().title ?? undefined}><b>{badge().label}</b></span>
-                    </Show>
-                    <span>{player.techInfo.format}</span>
-                    <span>{player.techInfo.channels === 1 ? "mono" : "estéreo"}</span>
-                  </div>
-                  <div class="np__specs np__specs--line2">
-                    <span>Saída <b>PipeWire</b></span>
-                    <Show
-                      when={!dsp.bypass && (dsp.eq.enabled || dsp.limiter.enabled || dsp.bass.enabled)}
-                      fallback={<span>DSP <b>{dsp.bypass ? "ignorado" : "desligado"}</b></span>}
-                    >
-                      <span>
-                        DSP
-                        <b>
-                          {[
-                            dsp.eq.enabled ? "EQ" : null,
-                            dsp.limiter.enabled ? "LIM" : null,
-                            dsp.bass.enabled ? "BASS" : null,
-                          ].filter(Boolean).join(" · ")}
-                        </b>
-                      </span>
-                    </Show>
-                  </div>
+                  <Show when={player.techInfo.sampleRate}>
+                    {/* Peça sem dado não entra: um <b> vazio deixava o vão e o
+                        separador de um campo que não existe. */}
+                    <div class="np__specs">
+                      <span><b>{khzLabel(player.techInfo.sampleRate ?? 0)}</b> kHz</span>
+                      {/* Faixa com qualidade medida diferente do arquivo (MP3 disfarçado,
+                          upsample de CD): o rótulo real no lugar do "24 bits". */}
+                      <Show
+                        when={badge().title}
+                        fallback={
+                          <Show when={player.techInfo.bitDepth}>
+                            {(bits) => <span><b>{bits()}</b> bits</span>}
+                          </Show>
+                        }
+                      >
+                        <span title={badge().title ?? undefined}><b>{badge().label}</b></span>
+                      </Show>
+                      <Show when={player.techInfo.format && player.techInfo.format !== "—"}>
+                        <span>{player.techInfo.format}</span>
+                      </Show>
+                      <Show when={channelsLabel(player.techInfo.channels)}>
+                        {(ch) => <span>{ch()}</span>}
+                      </Show>
+                    </div>
+                    <div class="np__specs np__specs--line2">
+                      <span>Saída <b>PipeWire</b></span>
+                      <Show
+                        when={!dsp.bypass && (dsp.eq.enabled || dsp.limiter.enabled || dsp.bass.enabled)}
+                        fallback={<span>DSP <b>{dsp.bypass ? "ignorado" : "desligado"}</b></span>}
+                      >
+                        <span>
+                          DSP
+                          <b>
+                            {[
+                              dsp.eq.enabled ? "EQ" : null,
+                              dsp.limiter.enabled ? "LIM" : null,
+                              dsp.bass.enabled ? "BASS" : null,
+                            ].filter(Boolean).join(" · ")}
+                          </b>
+                        </span>
+                      </Show>
+                    </div>
+                  </Show>
                 </Show>
-              </Show>
+              </div>
             </div>
           </div>
 
@@ -630,12 +706,12 @@ export default function NowPlaying() {
               }}
             >
               <div class="np__lyrics-head" onMouseDown={startDrag} title="Arraste para mover">
-                <span class="np__lyrics-label">
-                  Letra{isSynced() ? " · sincronizada" : ""}
-                </span>
-                <Show when={!lyricsFailed() && !isSynced()}>
-                  <span class="np__lyrics-source mono">
-                    sem tempo
+                {/* Um padrão só para o estado da letra: rótulo à esquerda, o
+                    tipo em mono à direita ("sincronizada" / "sem tempo"). */}
+                <span class="np__lyrics-label">Letra</span>
+                <Show when={!lyricsFailed() && lyrics().length > 0}>
+                  <span class="np__lyrics-source">
+                    {isSynced() ? "sincronizada" : "sem tempo"}
                   </span>
                 </Show>
               </div>
@@ -669,7 +745,11 @@ export default function NowPlaying() {
                       };
                       // Linha só com timestamp (interlúdio) vira "…" em vez de
                       // um <p> vazio que some do destaque — paridade com o mobile.
-                      return <p class={cls()}>{line.line || "…"}</p>;
+                      // data-text: a cópia em 600 (::after invisível) reserva a
+                      // largura da linha ativa; acender não quebra a linha de
+                      // outro jeito nem empurra o trilho.
+                      const text = line.line || "…";
+                      return <p class={cls()} data-text={text}><span>{text}</span></p>;
                     }}
                   </For>
                 </div>

@@ -77,6 +77,7 @@ import * as playerMod from "../store/player";
 import * as tweaksMod from "../store/tweaks";
 import { resetGlStatus, setGlStatus } from "../gl/meta";
 import { glassSurface, lyricsInk, LYRICS_DESIGN_INK } from "../lib/lyricsInk";
+import { HERO_LIGHT_INK, HERO_VEIL_GL } from "../lib/heroInk";
 import NowPlaying from "./NowPlaying";
 
 const setPlayer = (playerMod as any).__setPlayer as (...args: any[]) => void;
@@ -437,7 +438,7 @@ describe("NowPlaying — botão de ajustes do fundo (np-7)", () => {
     sec.getBoundingClientRect = () => ({ top: 520 }) as DOMRect;
 
     const { container } = render(() => <NowPlaying />);
-    const btn = container.querySelector('button[title="Ajustes do espectro"]') as HTMLButtonElement;
+    const btn = container.querySelector('button[title="Ajustes do fundo"]') as HTMLButtonElement;
     btn.click();
     expect(h.setTweaksOpen).toHaveBeenCalledWith(true);
 
@@ -632,5 +633,80 @@ describe("NowPlaying — sem música (A20)", () => {
     const { container, findByText } = render(() => <NowPlaying />);
     await findByText("Aleatório no acervo");
     expect(container.querySelectorAll(".np__action")).toHaveLength(1);
+  });
+});
+
+// Leva de 08/12/2026 (print do CEO): o herói ficava sem proteção sobre o
+// fundo. Zona de leitura + escala local (lib/heroInk.ts), medidas já na
+// montagem para não pintar um quadro com a escala crua do tema.
+describe("NowPlaying — tinta e zona de leitura do herói", () => {
+  const root = document.documentElement;
+  afterEach(() => {
+    root.style.removeProperty("--bg-canvas");
+    root.style.removeProperty("--fg-1");
+    setTweaks({ lyricsVisible: true, bgEngine: "2d" });
+    resetGlStatus();
+  });
+
+  it("WebGL com tema claro: escala clara e véu preto já na montagem", () => {
+    root.style.setProperty("--bg-canvas", "#fafafa");
+    root.style.setProperty("--fg-1", "#171717");
+    setTweaks({ lyricsVisible: false, bgEngine: "webgl" });
+    setGlStatus({ ok: true, renderer: "x", error: "", fps: 60 });
+    h.libGetLyrics.mockResolvedValue([]);
+    setPlayer({ currentTrack: track("A") });
+    const { container } = render(() => <NowPlaying />);
+    const zone = container.querySelector(".np__reading") as HTMLElement;
+    expect(zone.dataset.ink).toBe("gl");
+    expect(zone.style.getPropertyValue("--np-fg-1")).toBe(HERO_LIGHT_INK["--np-fg-1"]);
+    expect(zone.style.getPropertyValue("--np-veil")).toBe(`rgba(0, 0, 0, ${HERO_VEIL_GL})`);
+    expect(zone.querySelector(".np__title")).not.toBeNull();
+  });
+
+  it("2D com tema claro: véu na cor do canvas, escala do tema", () => {
+    root.style.setProperty("--bg-canvas", "#fafafa");
+    root.style.setProperty("--fg-1", "#171717");
+    h.libGetLyrics.mockResolvedValue([]);
+    setPlayer({ currentTrack: track("A") });
+    const { container } = render(() => <NowPlaying />);
+    const zone = container.querySelector(".np__reading") as HTMLElement;
+    expect(zone.dataset.ink).toBe("2d");
+    expect(zone.style.getPropertyValue("--np-fg-1")).toBe("#171717");
+    expect(zone.style.getPropertyValue("--np-veil")).toBe("rgba(250, 250, 250, 0.5)");
+  });
+});
+
+describe("NowPlaying — ficha técnica sem campo vazio", () => {
+  afterEach(() => setPlayer("techInfo", { format: "—", bitDepth: null, sampleRate: null, channels: null }));
+
+  it("44,1 kHz por extenso; bits e canais desconhecidos não deixam vão nem separador", () => {
+    h.libGetLyrics.mockResolvedValue([]);
+    setPlayer({
+      currentTrack: track("A"),
+      techInfo: { format: "FLAC", bitDepth: null, sampleRate: 44100, channels: null },
+    });
+    const { container } = render(() => <NowPlaying />);
+    const spans = [...container.querySelectorAll(".np__specs:not(.np__specs--line2) > span")].map((s) => s.textContent);
+    expect(spans).toEqual(["44,1 kHz", "FLAC"]);
+    expect(container.querySelector(".np__specs b:empty")).toBeNull();
+  });
+});
+
+describe("NowPlaying — cabeçalho e linhas da letra", () => {
+  it("o tipo da letra fica à direita, em um padrão só", async () => {
+    h.libGetLyrics.mockResolvedValue([{ t: 1, line: "um" }, { t: 2, line: "dois" }]);
+    setPlayer({ currentTrack: track("A") });
+    const { container } = render(() => <NowPlaying />);
+    await waitFor(() => expect(container.querySelector(".np__lyrics-source")?.textContent).toBe("sincronizada"));
+    expect(container.querySelector(".np__lyrics-label")?.textContent).toBe("Letra");
+  });
+
+  it("cada linha leva a própria cópia para reservar a largura em 600", async () => {
+    h.libGetLyrics.mockResolvedValue([{ t: 1, line: "um verso" }, { t: 2, line: "" }]);
+    setPlayer({ currentTrack: track("A") });
+    const { container } = render(() => <NowPlaying />);
+    await waitFor(() => expect(container.querySelectorAll(".np__lyric").length).toBe(2));
+    const lines = [...container.querySelectorAll(".np__lyric")];
+    expect(lines.map((l) => l.getAttribute("data-text"))).toEqual(["um verso", "…"]);
   });
 });

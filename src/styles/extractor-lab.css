@@ -1134,6 +1134,9 @@ button.section__action { background: none; border: 0; padding: 0; }
   align-items: end;
   min-width: 0;
   max-width: 880px;
+  /* Contexto próprio: o véu da zona de leitura (z -1) fica atrás da capa e
+     do texto, mas na frente do fundo animado. */
+  isolation: isolate;
 }
 @media (max-width: 1200px) {
   .np__chrome { grid-template-columns: minmax(0, 1fr); }
@@ -1165,11 +1168,43 @@ button.section__action { background: none; border: 0; padding: 0; }
 }
 .np__cover .badge-fmt { position: absolute; top: 10px; left: 10px; }
 
+/* Zona de leitura do herói (lib/heroInk.ts). O invólucro abraça o texto
+   (justify-self: start) e não anima; o véu é uma elipse com o dobro da
+   largura e da altura do bloco, platô até 72 % do raio (os cantos do bloco
+   ficam a 70,7 %, dentro dele) e queda em smoothstep até sumir na borda da
+   elipse, antes de qualquer limite reto da caixa do pseudo. Cor e alpha
+   vêm de --np-veil: preto no WebGL, o canvas do tema no 2D (tema claro não
+   escurece). É só composição alfa de um degradê estático, sem filter nem
+   máscara. Sem medição ainda, transparente. */
+.np__reading {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  justify-self: start;
+}
+.np__reading::before {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side,
+    var(--np-veil, transparent) 72%,
+    color-mix(in srgb, var(--np-veil, transparent) 84%, transparent) 79%,
+    color-mix(in srgb, var(--np-veil, transparent) 50%, transparent) 86%,
+    color-mix(in srgb, var(--np-veil, transparent) 16%, transparent) 93%,
+    transparent 100%);
+}
+/* Foco de teclado no herói: o anel no acento cru podia cair abaixo de 3:1
+   sobre o véu; usa o acento já medido do selo. */
+.np__reading :focus-visible { outline-color: var(--np-tag-fg, var(--blue-ring)); }
 .np__meta { min-width: 0; padding-bottom: 4px; }
 .np__tags { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .np__tag-playing {
   display: inline-flex; align-items: center; gap: 7px;
-  background: var(--blue-bg); color: var(--blue-fg);
+  /* Acento da capa medido contra a própria lavagem sobre o pior fundo
+     (--np-tag-*); sem medição, o trio do tema. */
+  background: var(--np-tag-bg, var(--blue-bg)); color: var(--np-tag-fg, var(--blue-fg));
   font-size: var(--fs-label); font-weight: var(--label-weight);
   letter-spacing: var(--label-tracking); text-transform: uppercase;
   padding: 4px 9px 4px 8px;
@@ -1178,8 +1213,8 @@ button.section__action { background: none; border: 0; padding: 0; }
 }
 .np__tag-playing .dot {
   width: 6px; height: 6px; border-radius: 50%;
-  background: var(--blue-ring);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue-ring) calc(var(--halo-alpha) * 140%), transparent);
+  background: var(--np-tag-fg, var(--blue-ring));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--np-tag-fg, var(--blue-ring)) calc(var(--halo-alpha) * 140%), transparent);
   animation: pulse 1.4s ease-in-out infinite;
   transition: background-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
 }
@@ -1187,7 +1222,7 @@ button.section__action { background: none; border: 0; padding: 0; }
    estado ao vivo (tocando), não decoração. */
 .np__tag-playing[data-playing="false"] .dot {
   animation: none;
-  background: var(--fg-7);
+  background: var(--np-fg-7, var(--fg-7));
   box-shadow: none;
 }
 @keyframes pulse { 0%,100% { opacity: 0.45; } 50% { opacity: 1; } }
@@ -1196,7 +1231,7 @@ button.section__action { background: none; border: 0; padding: 0; }
   font-size: clamp(48px, 5.4vw, 76px);
   font-weight: 600; line-height: 0.98;
   letter-spacing: -0.025em;
-  color: var(--fg-1);
+  color: var(--np-fg-1, var(--fg-1));
   margin: 0 0 8px;
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -1219,27 +1254,27 @@ button.section__action { background: none; border: 0; padding: 0; }
   display: block; text-align: left;
   font-size: var(--fs-lead); font-weight: 500;
   letter-spacing: -0.01em;
-  color: var(--fg-2);
+  color: var(--np-fg-2, var(--fg-2));
   width: fit-content;
   margin: 0 0 2px;
   transition: color var(--dur-base) var(--ease-out);
 }
 button.np__artist:hover,
-button.np__artist:focus-visible { color: var(--fg-1); text-decoration: underline; text-decoration-color: var(--fg-7); text-underline-offset: 4px; }
+button.np__artist:focus-visible { color: var(--np-fg-1, var(--fg-1)); text-decoration: underline; text-decoration-color: var(--np-fg-7, var(--fg-7)); text-underline-offset: 4px; }
 .np__album {
   display: block; text-align: left;
   font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-small);
-  color: var(--fg-5);
+  color: var(--np-fg-5, var(--fg-5));
   width: fit-content; margin: 0 0 22px;
   transition: color var(--dur-base) var(--ease-out);
 }
 button.np__album:hover,
-button.np__album:focus-visible { color: var(--fg-2); }
+button.np__album:focus-visible { color: var(--np-fg-2, var(--fg-2)); }
 
 .np__specs {
   display: flex; align-items: center; flex-wrap: wrap;
   font-family: var(--font-mono); font-size: var(--fs-label);
-  color: var(--fg-4);
+  color: var(--np-fg-4, var(--fg-4));
   line-height: 1.8;
   font-variant-numeric: tabular-nums;
 }
@@ -1250,12 +1285,11 @@ button.np__album:focus-visible { color: var(--fg-2); }
   content: ''; display: inline-block;
   width: 3px; height: 3px;
   border-radius: 50%;
-  background: var(--fg-7);
+  background: var(--np-fg-7, var(--fg-7));
   margin: 0 12px;
 }
-.np__specs b { font-weight: 600; color: var(--fg-2); }
-.np__specs em { font-style: normal; font-weight: 600; color: var(--green-fg); }
-.np__specs--line2 { margin-top: 2px; color: var(--fg-5); }
+.np__specs b { font-weight: 600; color: var(--np-fg-2, var(--fg-2)); }
+.np__specs--line2 { margin-top: 2px; color: var(--np-fg-5, var(--fg-5)); }
 
 /* Now Playing sem faixa (A20): título no tamanho do h1 de vista, uma dica
    e duas ações (retomar a última faixa, aleatório no acervo). */
@@ -1264,7 +1298,7 @@ button.np__album:focus-visible { color: var(--fg-2); }
   letter-spacing: -0.015em;
   margin: 0 0 6px;
 }
-.np__empty-hint { font-size: var(--fs-body); color: var(--fg-5); margin: 0 0 18px; }
+.np__empty-hint { font-size: var(--fs-body); color: var(--np-fg-5, var(--fg-5)); margin: 0 0 18px; }
 .np__empty-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .np__action {
   display: inline-flex; align-items: center; gap: 8px;
@@ -1284,6 +1318,30 @@ button.np__album:focus-visible { color: var(--fg-2); }
 .np__action-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .np__action--primary { background: var(--fg-1); border-color: var(--fg-1); color: var(--bg-paper); }
 .np__action--primary:hover { background: var(--fg-2); border-color: var(--fg-2); color: var(--bg-paper); }
+/* Sobre o véu escuro do WebGL a pele do tema invertia a hierarquia (tema
+   claro: primário quase preto sumindo no preto, secundário branco gritando).
+   Aqui o primário é claro com texto escuro (como o CTA do hero-tile) e o
+   secundário é contorno, ambos na escala medida do herói. */
+.np__reading[data-ink="gl"] .np__action {
+  background: transparent;
+  border-color: var(--np-fg-7, var(--line-2));
+  color: var(--np-fg-2, var(--fg-2));
+}
+.np__reading[data-ink="gl"] .np__action:hover {
+  background: color-mix(in srgb, var(--np-fg-1, var(--fg-1)) 10%, transparent);
+  border-color: var(--np-fg-4, var(--fg-8));
+  color: var(--np-fg-1, var(--fg-1));
+}
+.np__reading[data-ink="gl"] .np__action--primary {
+  background: var(--np-fg-1, var(--fg-1));
+  border-color: var(--np-fg-1, var(--fg-1));
+  color: var(--np-on-1, var(--bg-paper));
+}
+.np__reading[data-ink="gl"] .np__action--primary:hover {
+  background: var(--np-fg-2, var(--fg-2));
+  border-color: var(--np-fg-2, var(--fg-2));
+  color: var(--np-on-1, var(--bg-paper));
+}
 
 .np__lyrics-card {
   align-self: stretch;
@@ -1318,8 +1376,13 @@ button.np__album:focus-visible { color: var(--fg-2); }
      controlados pelo slider Lyrics glass (Tweaks). Os fallbacks dao
      o default sem o slider configurado. Sobre fundo paper claro vira
      vidro fume; sobre fundo escuro vira tinted dark. Blur escala com
-     o tamanho via --lyrics-blur. Sem borda. */
-  background: rgba(15, 17, 16, var(--lyrics-bg-alpha, 0.193));
+     o tamanho via --lyrics-blur. Sem borda: o recorte é um fio interno
+     de 1 px na tinta do próprio texto a 8 % (claro no vidro escuro,
+     escuro no claro), que dá aresta de vidro à borda onde o desfoque
+     puxa a mancha vizinha para dentro. A tinta do vidro (--lyrics-tint)
+     é a LYRICS_TINT de lib/lyricsInk.ts: mudou aqui, muda lá. */
+  --lyrics-tint: 15, 17, 16;
+  background: rgba(var(--lyrics-tint), var(--lyrics-bg-alpha, 0.193));
   border: 0;
   backdrop-filter:
     blur(var(--lyrics-blur, 16px))
@@ -1330,8 +1393,9 @@ button.np__album:focus-visible { color: var(--fg-2); }
     saturate(160%)
     brightness(var(--lyrics-bg-brightness, 0.820));
   box-shadow:
-    0 12px 48px -16px rgba(0, 0, 0, 0.45),
-    0 2px 8px -2px rgba(0, 0, 0, 0.28);
+    inset 0 0 0 1px color-mix(in srgb, var(--fg-1) 8%, transparent),
+    0 12px 48px -16px rgba(var(--scrim-rgb), 0.45),
+    0 2px 8px -2px rgba(var(--scrim-rgb), 0.28);
   /* Aparece (ligar a letra, letra que chega) subindo 6 px: uma vez por
      montagem, opacity + transform; o backdrop-filter não é animado. */
   animation: panel-rise-in var(--dur-enter) var(--ease-out);
@@ -1355,7 +1419,7 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
   -webkit-backdrop-filter: none !important;
 }
 .np__lyrics-card--floating.is-interacting {
-  background: rgba(15, 17, 16, 0.55);
+  background: rgba(var(--lyrics-tint), 0.55);
 }
 .np__lyrics-card--floating .np__lyrics-head {
   margin: 0;
@@ -1363,10 +1427,8 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
   border-bottom: 0;
   cursor: grab;
   user-select: none;
-  /* Wash sutil pra delimitar header sem virar barra opaca */
-  background: rgba(0, 0, 0, 0.10);
-  border-top-left-radius: var(--radius-xl);
-  border-top-right-radius: var(--radius-xl);
+  /* Sem faixa própria: o "wash" escuro antigo terminava numa aresta reta
+     sobre a letra. O cabeçalho se separa pelo fade de cima do viewport. */
 }
 .np__lyrics-card--floating .np__lyrics-head:active { cursor: grabbing; }
 .np__lyrics-viewport {
@@ -1374,31 +1436,56 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
   flex: 1;
   overflow: hidden;
   padding: 18px 20px 22px;
-  -webkit-mask-image: linear-gradient(to bottom, black 0, black 78%, transparent 100%);
-          mask-image: linear-gradient(to bottom, black 0, black 78%, transparent 100%);
+  /* Fade nas duas pontas: a linha que sobe some no padding de cima em vez
+     de ser cortada ao meio sob o cabeçalho. 18 px e 78 % são os mesmos
+     RAIL_FADE_TOP/RAIL_FADE_BOTTOM do NowPlaying.tsx (onde a ativa assenta). */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 18px, black 78%, transparent 100%);
+          mask-image: linear-gradient(to bottom, transparent 0, black 18px, black 78%, transparent 100%);
 }
 /* Letra sem sincronismo: não há linha ativa pra centralizar, então o rail não
    se move sozinho — o usuário rola. Sem isto o texto fica preso no topo com o
    resto inalcançável (overflow: hidden). */
 .np__lyrics-viewport.is-unsynced {
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
+/* Barra de rolagem da letra sem tempo na tinta do vidro, não a do GTK. */
+.np__lyrics-viewport::-webkit-scrollbar { width: 8px; }
+.np__lyrics-viewport::-webkit-scrollbar-track { background: transparent; }
+.np__lyrics-viewport::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--fg-1) 22%, transparent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--radius-pill);
+}
+.np__lyrics-viewport::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg-1) 38%, transparent); }
+/* Alça de redimensionar: um canto em L que acompanha o raio do card (as
+   listras em gradiente serrilhavam). Área de pegar de 22 px; o traço só
+   acende no hover. */
 .np__lyrics-resize {
   position: absolute;
-  right: 2px;
-  bottom: 2px;
-  width: 14px;
-  height: 14px;
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
   cursor: nwse-resize;
-  background:
-    linear-gradient(135deg, transparent 50%, var(--fg-6) 50%, var(--fg-6) 60%, transparent 60%, transparent 70%, var(--fg-6) 70%, var(--fg-6) 80%, transparent 80%);
-  border-bottom-right-radius: var(--radius-xl);
-  opacity: 0.5;
-  transition: opacity var(--dur-base) var(--ease-out);
 }
-.np__lyrics-resize:hover { opacity: 1; }
+.np__lyrics-resize::after {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid var(--fg-6);
+  border-bottom: 1.5px solid var(--fg-6);
+  border-bottom-right-radius: var(--radius-xs);
+  opacity: 0.6;
+  transition: opacity var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out);
+}
+.np__lyrics-resize:hover::after { opacity: 1; border-color: var(--fg-4); }
 
-.np__lyrics-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
+.np__lyrics-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .np__lyrics-label { font-size: var(--fs-label); font-weight: var(--label-weight); letter-spacing: var(--label-tracking); text-transform: uppercase; color: var(--fg-5); }
 .np__lyrics-source { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); color: var(--fg-5); }
 .np__lyrics-rail { display: flex; flex-direction: column; gap: 16px; transition: transform var(--dur-screen) var(--ease-out); }
@@ -1411,6 +1498,20 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
   color: var(--fg-5);
   transition: color var(--dur-screen) var(--ease-out);
   margin: 0;
+  display: grid;
+}
+/* Reserva de largura: a cópia em 600, invisível, ocupa a mesma célula. A
+   linha que acende não muda a quebra nem a altura (o salto de 500 para 600
+   reflua a linha longa e o trilho pulava). Só na letra sincronizada: na sem
+   tempo nada acende. */
+.np__lyric > span,
+.np__lyric::after { grid-area: 1 / 1; }
+.np__lyrics-viewport:not(.is-unsynced) .np__lyric::after {
+  content: attr(data-text);
+  font-weight: 600;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
 }
 .np__lyric.is-near   { color: var(--fg-4); }
 .np__lyric.is-active { color: var(--fg-1); font-weight: 600; }
@@ -1430,7 +1531,7 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
 .np__lyrics-fail { display: grid; justify-items: start; gap: 12px; }
 .np__lyrics-fail p { margin: 0; font-size: var(--fs-body); line-height: 1.45; color: var(--fg-2); }
 .np__lyrics-retry {
-  height: 28px; padding: 0 12px;
+  height: var(--btn-h); padding: 0 var(--btn-px);
   border-radius: var(--radius-pill);
   border: 1px solid var(--fg-6);
   color: var(--fg-1);
@@ -1439,6 +1540,9 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
 }
 .np__lyrics-retry:hover { border-color: var(--fg-4); background: color-mix(in srgb, var(--fg-1) 8%, transparent); }
 .np__lyrics-retry:focus-visible { box-shadow: var(--ring-focus); outline: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .np__lyrics-retry:active { transform: scale(0.97); transition: transform var(--dur-press) var(--ease-out); }
+}
 
 /* Now Playing corner controls */
 .np__corner {
@@ -1454,7 +1558,11 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
   border: 1px solid var(--line-2);
   transition: background var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out);
 }
-.np__corner button:hover { background: var(--bg-soft); color: var(--fg-1); border-color: var(--fg-8); }
+.np__corner button:hover:not(:disabled) { background: var(--bg-soft); color: var(--fg-1); border-color: var(--fg-8); }
+/* Ligado (cinema) diferente de hover: o acento, como os botões da barra. */
+.np__corner button[aria-pressed="true"] { color: var(--blue-fg); }
+/* "Mais opções" sem faixa: desabilitado de verdade, sem hover nem mão. */
+.np__corner button:disabled { opacity: var(--disabled-opacity); cursor: default; }
 .np__corner button iconify-icon { width: 14px; height: 14px; }
 
 /* Viz nav — seletores empilhados (renderer em cima, shape embaixo) */
@@ -1471,6 +1579,7 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
   color: var(--fg-5);
   background: var(--bg-paper);
   border: 1px solid var(--line-2);
+  transition: background var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out);
 }
 .np__nav-row button:hover { background: var(--bg-soft); color: var(--fg-1); border-color: var(--fg-8); }
 .np__nav-row button iconify-icon { width: 14px; height: 14px; }
@@ -1484,6 +1593,7 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
   border: 1px solid var(--line-2);
   border-radius: var(--radius-md);
   cursor: pointer;
+  transition: background var(--dur-base) var(--ease-out);
 }
 .np__nav-name b { color: var(--fg-1); font-weight: 600; }
 .np__nav-name:hover { background: var(--bg-soft); }
