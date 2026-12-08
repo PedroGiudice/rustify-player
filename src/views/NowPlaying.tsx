@@ -321,8 +321,31 @@ export default function NowPlaying() {
   let npEl!: HTMLDivElement;
   let leftEl!: HTMLDivElement;
   let metaEl!: HTMLDivElement;
+  let titleEl: HTMLHeadingElement | undefined;
 
   const longTitle = () => (player.currentTrack?.title?.length ?? 0) > LONG_TITLE;
+  const titleWords = () => (player.currentTrack?.title ?? "").split(/\s+/).filter(Boolean);
+
+  // Título longo para em 3 linhas (-webkit-line-clamp), mas a 4ª linha
+  // continua desenhada e só o overflow a corta: com line-height 0,98, o
+  // acento ou a haste alta da 4ª linha aparecia sob a reticência (visto no
+  // lab em 08/12: um "^" solto sob "Sobre a…"). Cada palavra é um <span>;
+  // a que cai depois da 3ª linha fica invisível. Mede no resize do bloco
+  // (fonte, largura cedida ao card) e na troca de faixa, nunca por quadro.
+  function hideClampedWords() {
+    if (!titleEl) return;
+    const words = titleEl.querySelectorAll<HTMLElement>(".np__title-word");
+    if (words.length === 0) return;
+    const lh = parseFloat(getComputedStyle(titleEl).lineHeight);
+    if (!Number.isFinite(lh) || lh <= 0) return;
+    const limit = titleEl.getBoundingClientRect().top + 3 * lh;
+    for (const w of words) {
+      const r = w.getBoundingClientRect();
+      const hide = r.height > 0 && r.top + r.height / 2 > limit;
+      w.style.visibility = hide ? "hidden" : "";
+    }
+  }
+  createEffect(on(() => player.currentTrack?.title, () => requestAnimationFrame(hideClampedWords), { defer: true }));
   const cardShown = createMemo(() => !!tweaks().lyricsVisible && (lyrics().length > 0 || lyricsFailed()));
 
   // ── O título cede ao card (A4) ──
@@ -399,6 +422,7 @@ export default function NowPlaying() {
       const r = npEl.getBoundingClientRect();
       setBox((b) => clamp(b, r.width, r.height));
       fitTitle();
+      hideClampedWords();
     });
     ro.observe(npEl);
     ro.observe(leftEl);
@@ -545,7 +569,10 @@ export default function NowPlaying() {
 
   return (
     <article class="view" style={{ overflow: "hidden", padding: 0 }}>
-      <div class="np" ref={npEl!}>
+      {/* data-ink + --np-*: a escala medida do herói (lib/heroInk.ts) vale
+          para o texto solto e para os controles do canto, que também pousam
+          direto no fundo. O card de letra usa a própria escala (--fg-*). */}
+      <div class="np" ref={npEl!} data-ink={glActive() ? "gl" : "2d"} style={hero()}>
         {/* O canvas vive global em <App> (.app-bg). Aqui o .np é transparent
             pra deixar o bg vazar no modo "focused". */}
 
@@ -593,13 +620,8 @@ export default function NowPlaying() {
             </Show>
 
             {/* Zona de leitura: o véu (::before) mora neste invólucro, que não
-                anima; o .np__meta dentro dele sobe na troca de faixa. A
-                escala --np-* vale para o bloco inteiro (lib/heroInk.ts). */}
-            <div
-              class="np__reading"
-              data-ink={glActive() ? "gl" : "2d"}
-              style={hero()}
-            >
+                anima; o .np__meta dentro dele sobe na troca de faixa. */}
+            <div class="np__reading">
               <div class="np__meta" ref={metaEl!} data-swap={swapKey()}>
                 <Show when={player.currentTrack} fallback={<EmptyMeta />}>
                   <div class="np__tags">
@@ -612,8 +634,13 @@ export default function NowPlaying() {
                     class="np__title"
                     classList={{ "np__title--long": longTitle() }}
                     title={longTitle() ? player.currentTrack?.title : undefined}
+                    ref={titleEl}
                   >
-                    {player.currentTrack?.title}
+                    <Show when={longTitle()} fallback={player.currentTrack?.title}>
+                      <For each={titleWords()}>
+                        {(w, i) => <>{i() > 0 ? " " : ""}<span class="np__title-word">{w}</span></>}
+                      </For>
+                    </Show>
                   </h1>
                   {/* Artista e álbum levam à página DA entidade (mesmas rotas do
                       menu de contexto e da paleta), não à grade genérica; são

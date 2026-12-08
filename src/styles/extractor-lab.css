@@ -1271,7 +1271,10 @@ button.section__action { background: none; border: 0; padding: 0; }
 }
 @media (max-width: 760px) {
   .np__left { grid-template-columns: minmax(0, 1fr); }
-  .np__cover { width: 160px; height: 160px; }
+  /* Seletor composto: a regra base do .np__cover vem depois e, com a mesma
+     especificidade, vencia (a capa nunca encolhia; o estilo inline antigo
+     escondia isso). */
+  .np__left .np__cover { width: 160px; height: 160px; }
 }
 
 .np__cover {
@@ -1297,13 +1300,16 @@ button.section__action { background: none; border: 0; padding: 0; }
 .np__cover .badge-fmt { position: absolute; top: 10px; left: 10px; }
 
 /* Zona de leitura do herói (lib/heroInk.ts). O invólucro abraça o texto
-   (justify-self: start) e não anima; o véu é uma elipse com o dobro da
-   largura e da altura do bloco, platô até 72 % do raio (os cantos do bloco
-   ficam a 70,7 %, dentro dele) e queda em smoothstep até sumir na borda da
-   elipse, antes de qualquer limite reto da caixa do pseudo. Cor e alpha
-   vêm de --np-veil: preto no WebGL, o canvas do tema no 2D (tema claro não
-   escurece). É só composição alfa de um degradê estático, sem filter nem
-   máscara. Sem medição ainda, transparente. */
+   (justify-self: start) e não anima. O véu é uma elipse centrada no bloco
+   com semi-eixos = o bloco inteiro + 200 px (pseudo com inset de
+   -50% - 200px, closest-side): os cantos do texto ficam abaixo de
+   53 % do raio até um bloco de 800 x 450, então o platô vai só até 55 % e
+   o resto é queda longa, em smootherstep (derivadas zero nas duas pontas:
+   sem quina no começo nem no fim, sem faixa de Mach) em 11 paradas. Na
+   fase 1 a queda curta (72-100 %) lia como sombra elíptica na mancha da
+   Riso. Cor e alpha vêm de --np-veil: preto no WebGL, o canvas do tema no
+   2D (tema claro não escurece). Só composição alfa de um degradê estático,
+   sem filter nem máscara. Sem medição ainda, transparente. */
 .np__reading {
   position: relative;
   min-width: 0;
@@ -1313,20 +1319,29 @@ button.section__action { background: none; border: 0; padding: 0; }
 .np__reading::before {
   content: "";
   position: absolute;
-  inset: -50%;
+  inset: calc(-50% - 200px);
   z-index: -1;
   pointer-events: none;
   background: radial-gradient(closest-side,
-    var(--np-veil, transparent) 72%,
-    color-mix(in srgb, var(--np-veil, transparent) 84%, transparent) 79%,
-    color-mix(in srgb, var(--np-veil, transparent) 50%, transparent) 86%,
-    color-mix(in srgb, var(--np-veil, transparent) 16%, transparent) 93%,
+    var(--np-veil, transparent) 55%,
+    color-mix(in srgb, var(--np-veil, transparent) 99.1%, transparent) 59.5%,
+    color-mix(in srgb, var(--np-veil, transparent) 94.2%, transparent) 64%,
+    color-mix(in srgb, var(--np-veil, transparent) 83.7%, transparent) 68.5%,
+    color-mix(in srgb, var(--np-veil, transparent) 68.3%, transparent) 73%,
+    color-mix(in srgb, var(--np-veil, transparent) 50%, transparent) 77.5%,
+    color-mix(in srgb, var(--np-veil, transparent) 31.7%, transparent) 82%,
+    color-mix(in srgb, var(--np-veil, transparent) 16.3%, transparent) 86.5%,
+    color-mix(in srgb, var(--np-veil, transparent) 5.8%, transparent) 91%,
+    color-mix(in srgb, var(--np-veil, transparent) 0.9%, transparent) 95.5%,
     transparent 100%);
 }
 /* Foco de teclado no herói: o anel no acento cru podia cair abaixo de 3:1
    sobre o véu; usa o acento já medido do selo. */
 .np__reading :focus-visible { outline-color: var(--np-tag-fg, var(--blue-ring)); }
-.np__meta { min-width: 0; padding-bottom: 4px; }
+/* A base do texto encosta na base da capa (align-items: end): sem o
+   padding de 4 px, e a última linha da ficha devolve a meia entrelinha de
+   baixo (line-height 1,8), senão a linha de base ficava ~10 px acima. */
+.np__meta { min-width: 0; }
 .np__tags { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .np__tag-playing {
   display: inline-flex; align-items: center; gap: 7px;
@@ -1343,7 +1358,7 @@ button.section__action { background: none; border: 0; padding: 0; }
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--np-tag-fg, var(--blue-ring));
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--np-tag-fg, var(--blue-ring)) calc(var(--halo-alpha) * 140%), transparent);
-  animation: pulse 1.4s ease-in-out infinite;
+  animation: pulse 1.4s var(--ease-out) infinite;
   transition: background-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
 }
 /* Pausado: ponto neutro, sem halo nem pulso (A12). O pulso que resta é
@@ -1418,6 +1433,9 @@ button.np__album:focus-visible { color: var(--np-fg-2, var(--fg-2)); }
 }
 .np__specs b { font-weight: 600; color: var(--np-fg-2, var(--fg-2)); }
 .np__specs--line2 { margin-top: 2px; color: var(--np-fg-5, var(--fg-5)); }
+.np__specs:last-child { margin-bottom: -0.4em; }
+/* Sem ficha (antes do 1º TrackStarted), o álbum é a última linha. */
+.np__album:last-child { margin-bottom: 0; }
 
 /* Now Playing sem faixa (A20): título no tamanho do h1 de vista, uma dica
    e duas ações (retomar a última faixa, aleatório no acervo). */
@@ -1450,25 +1468,25 @@ button.np__album:focus-visible { color: var(--np-fg-2, var(--fg-2)); }
    claro: primário quase preto sumindo no preto, secundário branco gritando).
    Aqui o primário é claro com texto escuro (como o CTA do hero-tile) e o
    secundário é contorno, ambos na escala medida do herói. */
-.np__reading[data-ink="gl"] .np__action {
+.np[data-ink="gl"] .np__action {
   background: transparent;
   border-color: var(--np-fg-7, var(--line-2));
   color: var(--np-fg-2, var(--fg-2));
 }
-.np__reading[data-ink="gl"] .np__action:hover {
+.np[data-ink="gl"] .np__action:hover {
   background: color-mix(in srgb, var(--np-fg-1, var(--fg-1)) 10%, transparent);
   border-color: var(--np-fg-4, var(--fg-8));
   color: var(--np-fg-1, var(--fg-1));
 }
-.np__reading[data-ink="gl"] .np__action--primary {
+.np[data-ink="gl"] .np__action--primary {
   background: var(--np-fg-1, var(--fg-1));
   border-color: var(--np-fg-1, var(--fg-1));
-  color: var(--np-on-1, var(--bg-paper));
+  color: var(--on-scrim-ink);
 }
-.np__reading[data-ink="gl"] .np__action--primary:hover {
+.np[data-ink="gl"] .np__action--primary:hover {
   background: var(--np-fg-2, var(--fg-2));
   border-color: var(--np-fg-2, var(--fg-2));
-  color: var(--np-on-1, var(--bg-paper));
+  color: var(--on-scrim-ink);
 }
 
 .np__lyrics-card {
@@ -1507,10 +1525,10 @@ button.np__album:focus-visible { color: var(--np-fg-2, var(--fg-2)); }
      o tamanho via --lyrics-blur. Sem borda: o recorte é um fio interno
      de 1 px na tinta do próprio texto a 8 % (claro no vidro escuro,
      escuro no claro), que dá aresta de vidro à borda onde o desfoque
-     puxa a mancha vizinha para dentro. A tinta do vidro (--lyrics-tint)
-     é a LYRICS_TINT de lib/lyricsInk.ts: mudou aqui, muda lá. */
-  --lyrics-tint: 15, 17, 16;
-  background: rgba(var(--lyrics-tint), var(--lyrics-bg-alpha, 0.193));
+     puxa a mancha vizinha para dentro. A tinta do vidro (token
+     --lyrics-smoke-rgb) é a LYRICS_TINT de lib/lyricsInk.ts: mudou um,
+     muda o outro. */
+  background: rgba(var(--lyrics-smoke-rgb), var(--lyrics-bg-alpha, 0.193));
   border: 0;
   backdrop-filter:
     blur(var(--lyrics-blur, 16px))
@@ -1522,8 +1540,7 @@ button.np__album:focus-visible { color: var(--np-fg-2, var(--fg-2)); }
     brightness(var(--lyrics-bg-brightness, 0.820));
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--fg-1) 8%, transparent),
-    0 12px 48px -16px rgba(var(--scrim-rgb), 0.45),
-    0 2px 8px -2px rgba(var(--scrim-rgb), 0.28);
+    var(--shadow-float);
   /* Aparece (ligar a letra, letra que chega) subindo 6 px: uma vez por
      montagem, opacity + transform; o backdrop-filter não é animado. */
   animation: panel-rise-in var(--dur-enter) var(--ease-out);
@@ -1547,7 +1564,7 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
   -webkit-backdrop-filter: none !important;
 }
 .np__lyrics-card--floating.is-interacting {
-  background: rgba(var(--lyrics-tint), 0.55);
+  background: rgba(var(--lyrics-smoke-rgb), 0.55);
 }
 .np__lyrics-card--floating .np__lyrics-head {
   margin: 0;
@@ -1648,8 +1665,8 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
 .np__lyrics-viewport.is-unsynced .np__lyric { color: var(--fg-2); }
 /* Cabeçalho de seção ([Chorus]): rótulo, não verso (paridade com o mobile). */
 .np__lyrics-rail .np__lyric.is-header {
-  font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); font-weight: 600;
-  letter-spacing: 0.06em; text-transform: uppercase;
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); font-weight: var(--label-weight);
+  letter-spacing: var(--label-tracking); text-transform: uppercase;
   color: var(--fg-5);
 }
 
@@ -1692,6 +1709,24 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
 /* "Mais opções" sem faixa: desabilitado de verdade, sem hover nem mão. */
 .np__corner button:disabled { opacity: var(--disabled-opacity); cursor: default; }
 .np__corner button iconify-icon { width: 14px; height: 14px; }
+/* Sobre o preto do WebGL o papel do tema virava três quadrados chapados
+   (tema claro: brancos, gritando). Aqui eles seguem o herói em qualquer
+   tema: o mesmo véu como superfície, ícone na escala medida (--np-fg-4
+   passa 4,5:1 sobre o véu no pior fundo; é ele que identifica o botão) e
+   contorno fino na tinta do herói a 18 %, no papel do --line-2. */
+.np[data-ink="gl"] .np__corner button {
+  background: var(--np-veil, rgba(var(--scrim-rgb), 0.28));
+  border-color: color-mix(in srgb, var(--np-fg-1, var(--fg-1)) 18%, transparent);
+  color: var(--np-fg-4, var(--fg-5));
+}
+.np[data-ink="gl"] .np__corner button:hover:not(:disabled) {
+  background:
+    linear-gradient(color-mix(in srgb, var(--np-fg-1, var(--fg-1)) 12%, transparent), color-mix(in srgb, var(--np-fg-1, var(--fg-1)) 12%, transparent)),
+    var(--np-veil, rgba(var(--scrim-rgb), 0.28));
+  border-color: var(--np-fg-4, var(--fg-8));
+  color: var(--np-fg-1, var(--fg-1));
+}
+.np[data-ink="gl"] .np__corner button[aria-pressed="true"] { color: var(--np-tag-fg, var(--blue-fg)); }
 
 /* Viz nav — seletores empilhados (renderer em cima, shape embaixo) */
 .np__viz-nav {
@@ -1713,8 +1748,8 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
 .np__nav-row button iconify-icon { width: 14px; height: 14px; }
 .np__nav-name {
   min-width: 152px; text-align: center;
-  font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); font-weight: 500;
-  letter-spacing: 0.04em;
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); font-weight: var(--label-weight);
+  letter-spacing: var(--label-tracking);
   color: var(--fg-5); text-transform: uppercase;
   padding: 5px 10px;
   background: var(--bg-paper);
@@ -1723,7 +1758,7 @@ html[data-lyrics-solid="on"] .np__lyrics-card--floating {
   cursor: pointer;
   transition: background var(--dur-base) var(--ease-out);
 }
-.np__nav-name b { color: var(--fg-1); font-weight: 600; }
+.np__nav-name b { color: var(--fg-1); font-weight: var(--label-weight); }
 .np__nav-name:hover { background: var(--bg-soft); }
 
 /* ────────────────────────────────────────────────────────────
