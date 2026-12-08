@@ -251,6 +251,25 @@ describe("Home — destaque sem faixa no player", () => {
     expect(titles.filter((t) => t === "Tocar tudo em aleatório").length).toBe(1);
   });
 
+  it("acervo vazio: estado vazio com o Crate no lugar do hero (sem convites mudos)", async () => {
+    vi.mocked(tauri.libSnapshot).mockResolvedValueOnce({ ...mockSnap, tracks_total: 0 } as any);
+    vi.mocked(tauri.libGetAlbums).mockResolvedValueOnce([]);
+    const { container, getByText } = render(() => <Home />);
+    await vi.waitFor(() => expect(container.querySelector('.empty-block[data-tone="vazio"]')).toBeTruthy());
+    expect(container.querySelector(".hero-tile")).toBeNull();
+    fireEvent.click(getByText("Abrir o Crate"));
+    expect(mockNavigate).toHaveBeenCalledWith("/crate");
+  });
+
+  it("sem terceiro card (nem descoberta nem álbum), o aleatório ocupa a linha e não há 'Me surpreenda'", async () => {
+    vi.mocked(tauri.libGetAlbums).mockResolvedValueOnce([]);
+    const { container } = render(() => <Home />);
+    await vi.waitFor(() => expect(container.querySelector(".hero-tile--feature")).toBeTruthy());
+    expect(container.querySelectorAll(".hero-tile").length).toBe(1);
+    expect(container.querySelector(".hero-tile--feature")!.classList.contains("hero-tile--full")).toBe(true);
+    expect(container.textContent).not.toContain("Me surpreenda");
+  });
+
   it("faixa sem artista não deixa o separador pendurado; pausada apaga o ponto", async () => {
     Object.assign(mockPlayer, { currentTrack: { ...last, artist_name: null }, isPlaying: false, durationSecs: 240, positionSecs: 60 });
     const { container } = render(() => <Home />);

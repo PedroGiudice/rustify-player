@@ -951,6 +951,10 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
 /* Sem faixa no player e sem histórico o destaque É o aleatório: ocupa o
    lugar do card de aleatório, que repetiria o mesmo convite ao lado. */
 .hero-tile--wide { grid-column: span 2; }
+/* Sem terceiro card (nem descoberta nem álbum), quem está ao lado dele
+   ocupa a linha: o aleatório sozinho, ou o card de aleatório ao lado do
+   destaque (classe --wide). */
+.hero-tile--full { grid-column: 1 / -1; }
 
 /* Cover do track atual como background com zoom + overlay pra texto legivel. */
 .hero-tile__bg {
@@ -980,18 +984,22 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(135deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.58) 100%);
+    linear-gradient(135deg, rgba(var(--scrim-rgb), 0.72) 0%, rgba(var(--scrim-rgb), 0.58) 100%);
   z-index: 1;
   pointer-events: none;
 }
-.hero-tile--has-cover > *:not(.hero-tile__bg) { position: relative; z-index: 2; }
+/* O CTA fica de fora: é absoluto (canto superior direito). Com
+   position: relative ele voltava ao fluxo como item flex de 26 px no pé do
+   card, empurrava o sub para cima e aparecia no canto inferior esquerdo. */
+.hero-tile--has-cover > *:not(.hero-tile__bg):not(.hero-tile__cta) { position: relative; z-index: 2; }
+.hero-tile--has-cover > .hero-tile__cta { z-index: 2; }
 .hero-tile--has-cover .hero-tile__eyebrow { color: var(--on-scrim-2); }
 .hero-tile--has-cover .hero-tile__title  { color: var(--on-scrim); }
 .hero-tile--has-cover .hero-tile__sub    { color: var(--on-scrim-2); }
 /* Fundo branco literal (o tile com capa assume overlay escuro): o icone
    precisa de tinta escura literal. var(--fg-1) e quase branco nos temas
    escuros e sumia no botao. */
-.hero-tile--has-cover .hero-tile__cta    { background: var(--on-scrim); color: #111111; }
+.hero-tile--has-cover .hero-tile__cta    { background: var(--on-scrim); color: var(--on-scrim-ink); }
 .hero-tile--has-cover .hero-tile__eyebrow .dot { box-shadow: 0 0 0 4px color-mix(in srgb, var(--on-scrim) 18%, transparent); }
 .hero-tile--has-cover .hero-tile__eyebrow .dot--idle { background: color-mix(in srgb, var(--on-scrim) 45%, transparent); box-shadow: none; }
 .hero-tile__eyebrow {
@@ -1134,7 +1142,6 @@ button.section__action { background: none; border: 0; padding: 0; }
 .row__meta { min-width: 0; line-height: 1.3; }
 .row__title { font-size: var(--fs-title); font-weight: 600; color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color var(--dur-med) var(--ease-out); }
 .row__sub   { font-size: var(--fs-small); color: var(--fg-5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row__tech  { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); color: var(--fg-5); }
 .row__when  { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); color: var(--fg-6); }
 .row__time  { font-family: var(--font-mono); font-size: var(--fs-label); color: var(--fg-4); text-align: right; font-variant-numeric: tabular-nums; }
 /* Linha sem coluna de álbum (Home, History): hora encostada na duração, em
@@ -4073,32 +4080,6 @@ html { --glow: 0; }
   max-width: 50ch;
   line-height: 1.5;
 }
-.st-feature__seeds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 18px;
-}
-.st-seed-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 9px 4px 8px;
-  font-size: var(--fs-small);
-  background: var(--bg-soft);
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-pill);
-  color: var(--fg-2);
-}
-.st-seed-chip__cover {
-  width: 16px; height: 16px;
-  border-radius: var(--radius-xs);
-  display: grid; place-items: center;
-  border: 1px solid;
-}
-.st-seed-chip__cover iconify-icon {
-  width: 65%; height: 65%; opacity: 0.6; color: var(--fg-2);
-}
 .st-feature__cta {
   display: inline-flex;
   align-items: center;
@@ -4205,7 +4186,7 @@ html { --glow: 0; }
 }
 /* Apagar no destaque: canto superior, mesma regra de aparecer só no
    hover/foco dos cards. */
-.st-feature__delete.st-card__delete { top: 10px; bottom: auto; right: 12px; }
+.st-feature__delete.st-card__delete { top: 10px; right: 12px; }
 .st-feature:hover .st-feature__delete,
 .st-feature:focus-within .st-feature__delete { opacity: 1; }
 
@@ -4318,6 +4299,7 @@ html { --glow: 0; }
   align-items: flex-start;
   gap: 12px;
   margin-bottom: 4px;
+  padding-right: 36px; /* faixa do apagar, que fica no canto de cima */
 }
 .st-card__cover {
   width: 44px; height: 44px;
@@ -4375,27 +4357,36 @@ html { --glow: 0; }
   text-wrap: pretty;
 }
 .st-card__stats {
-  /* Reserva a faixa do .st-card__delete (absoluto no canto): sem isto o botao
-     cobre o fim da linha de stats e sequestra o clique dali. */
-  padding-right: 40px;
-  display: flex; align-items: center; gap: 0;
+  display: flex; align-items: center; gap: 2px 0;
+  /* Em card estreito a linha quebra entre os itens, nunca dentro de um
+     ("3" numa linha e "reproduções" na de baixo, em duas colunas). */
+  flex-wrap: wrap;
   font-family: var(--font-mono); font-variant-numeric: tabular-nums;
   font-size: var(--fs-label);
   color: var(--fg-5);
   letter-spacing: -0.01em;
   margin-top: auto;
 }
+.st-card__stats > span { white-space: nowrap; }
 .st-card__stats > span + span::before {
   content: '·'; margin: 0 7px; color: var(--fg-7);
 }
-.st-card__now { color: var(--blue-fg); font-weight: 600; }
+/* "tocando" / "abrindo…" sob o nome, no lugar da linha de sementes: fora
+   da linha de estatísticas, que não cresce nem quebra com o estado. */
+.st-card__now {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-label); font-weight: 600;
+  color: var(--blue-fg);
+}
 .st-card.is-busy { cursor: progress; }
 .st-card.is-busy .st-card__now { color: var(--fg-5); font-weight: 400; }
 .st-card__delete {
   position: absolute;
-  /* Acima do ::after do .st-card__play, que cobre o card inteiro. */
+  /* Acima do ::after do .st-card__play, que cobre o card inteiro. No canto
+     de cima, como no destaque: embaixo ele tomava 40 px da linha de
+     estatísticas, que quebrava em duas colunas no card estreito. */
   z-index: 1;
-  bottom: 10px; right: 12px;
+  top: 10px; right: 12px;
   display: inline-flex; align-items: center; gap: 4px;
   padding: 4px 6px;
   border: 1px solid transparent;
@@ -6130,7 +6121,6 @@ html[data-density="compact"] .tracks > .tracks__head.tracks__idx { justify-conte
    Really Dark (4,0:1 na lavagem de uma capa verde-limão); o --fg-3 dá
    7,4:1 (A23, 31/10/2026). */
 .row.is-selected .row__sub,
-.row.is-selected .row__tech,
 .row.is-selected .row__when,
 .tracks__row--selected .tracks__title small,
 .tracks__row--selected .tracks__mono,
