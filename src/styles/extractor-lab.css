@@ -1186,32 +1186,45 @@ button.section__action { background: none; border: 0; padding: 0; }
    para o play do hover receber o clique: ela mesma deixa o clique passar
    (pointer-events: none), e o play o recupera. */
 /* Leitura sobre o fundo ambiente (leva de 08/12, medido no ui-lab): o texto
-   da grade fica solto sobre o fundo animado, e sob a mancha clara da Riso o
-   subtítulo em --fg-5 dava 1,6:1. Um véu esfumado na cor do canvas atrás do
-   bloco de texto (sem aresta, sem caixa; tema claro clareia, escuro
-   escurece) e o texto secundário em --fg-4. Conta: pior fundo de área 0,25,
-   véu 0,6 no platô, --fg-4 do Really Dark a mais de 5:1. A capa (z 1) cobre
-   a parte do véu que sobe atrás dela. */
-.card, .pl-card { isolation: isolate; }
-.card::before, .pl-card::before, .lib-onbg::before {
+   da grade ficava solto sobre o fundo animado, e sob a mancha clara da Riso
+   o subtítulo em --fg-5 dava 1,6:1. A grade inteira assenta na mesma folha de
+   vidro da tabela de faixas e dos álbuns da Início (tom + alpha, sem
+   backdrop-filter) e o texto secundário vai em --fg-4. Véu por card foi
+   tentado e descartado: com filter: blur() criava uma camada de composição
+   por card e deixava um quadrado preto no canto da Início no WebKitGTK 2.52;
+   por degradê, a emenda entre cards vizinhos aparecia. Sem overflow: hidden,
+   para o levantar da capa e o anel de foco não serem recortados. */
+.card-grid, .pl-grid {
+  background: rgba(var(--glass-tint), calc(var(--glass-alpha) - 0.07));
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-xl);
+  padding: 14px 14px 16px;
+}
+/* Na Início a seção já é a folha (.home-albums): sem caixa dentro de caixa. */
+.home-albums .card-grid { background: none; border: 0; border-radius: 0; padding: 0; }
+/* Rótulo e contagem soltos sobre o fundo (cabeçalho de seção, "3 de 8",
+   "12 curtidas"): véu esfumado do tamanho do texto, por degradê e SEM
+   filter. Três camadas com os MESMOS stops: o miolo cai na vertical e as
+   duas pontas são meia-elipse com o mesmo perfil, então não há emenda. */
+.lib-onbg { position: relative; isolation: isolate; }
+.lib-onbg::before {
   content: "";
   position: absolute;
+  inset: -30px -60px;
   z-index: -1;
   pointer-events: none;
-  background: color-mix(in srgb, var(--bg-canvas) 60%, transparent);
-  border-radius: var(--radius-pill);
-  /* Esfumado largo: com 8 px o fim da fileira sobre mancha clara lia como
-     a aresta de uma caixa. */
-  filter: blur(14px);
+  --veil-0: color-mix(in srgb, var(--bg-canvas) 60%, transparent);
+  --veil-1: color-mix(in srgb, var(--bg-canvas) 45%, transparent);
+  --veil-2: color-mix(in srgb, var(--bg-canvas) 30%, transparent);
+  --veil-3: color-mix(in srgb, var(--bg-canvas) 15%, transparent);
+  --veil-4: color-mix(in srgb, var(--bg-canvas) 5%, transparent);
+  --veil-cap: 60px;
+  --veil-stops: var(--veil-0) 0, var(--veil-0) 30%, var(--veil-1) 50%, var(--veil-2) 65%, var(--veil-3) 78%, var(--veil-4) 90%, transparent 100%;
+  background:
+    radial-gradient(ellipse farthest-side at 100% 50%, var(--veil-stops)) left center / var(--veil-cap) 100% no-repeat,
+    radial-gradient(ellipse farthest-side at 0% 50%, var(--veil-stops)) right center / var(--veil-cap) 100% no-repeat,
+    linear-gradient(to bottom, transparent 0, var(--veil-4) 5%, var(--veil-3) 11%, var(--veil-2) 17.5%, var(--veil-1) 25%, var(--veil-0) 35%, var(--veil-0) 65%, var(--veil-1) 75%, var(--veil-2) 82.5%, var(--veil-3) 89%, var(--veil-4) 95%, transparent 100%) center / calc(100% - 2 * var(--veil-cap)) 100% no-repeat;
 }
-.card::before, .pl-card::before { left: -16px; right: -16px; bottom: -14px; height: 84px; }
-/* Card de artista: duas linhas de texto e capa redonda; o véu de 78 px
-   aparecia nos cantos ao lado da base do círculo. */
-.card--round::before { height: 58px; }
-/* Rótulo e contagem soltos sobre o fundo (cabeçalho de seção, "3 de 8",
-   "12 curtidas"): o mesmo véu, do tamanho do texto. */
-.lib-onbg { position: relative; isolation: isolate; }
-.lib-onbg::before { inset: -8px -14px; }
 .section__title.lib-onbg, .section__action.lib-onbg { color: var(--fg-4); }
 .section__action.lib-onbg:hover { color: var(--fg-1); }
 .card { cursor: pointer; position: relative; }
