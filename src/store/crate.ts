@@ -23,6 +23,7 @@ import {
   type DownloadJob, type TidalJob, type SearchSnapshot, type ScResult,
 } from "../tauri";
 import { isTidalActive, tidalArrivedCount } from "../lib/tidalFila";
+import { settle } from "../lib/loaded";
 
 // Estados não-terminais (board.rs IN_FLIGHT + Queued — Queued ainda não
 // tem transfer no slskd mas conta como "em progresso" pro usuário/badge).
@@ -92,6 +93,31 @@ function setJobsSignal(next: DownloadJob[]): void {
 }
 
 export const jobs = (): DownloadJob[] => board.list;
+
+/** Leitura do board do Soulseek/SoundCloud: carregando até a primeira
+    resposta, erro se o `slsk_jobs` falhou (com o texto), pronto depois.
+    Erro de leitura nunca vira "Fila vazia" (regra dura de tela). */
+export type JobsLoad = { state: "carregando" } | { state: "erro"; error: string } | { state: "pronto" };
+const [jobsLoadSig, setJobsLoad] = createSignal<JobsLoad>({ state: "carregando" });
+export const jobsLoad = (): JobsLoad => jobsLoadSig();
+
+async function loadJobs(): Promise<void> {
+  const r = await settle(slskJobs());
+  if (r.ok === false) {
+    console.error("[crate] slskJobs falhou:", r.error);
+    // Um evento slsk-jobs que chegou no meio já provou que o board responde.
+    if (jobsLoadSig().state !== "pronto") setJobsLoad({ state: "erro", error: r.error });
+    return;
+  }
+  setJobsSignal(r.data);
+  setJobsLoad({ state: "pronto" });
+}
+
+/** [Tentar de novo] da Fila quando a leitura do board falhou. */
+export async function reloadJobs(): Promise<void> {
+  setJobsLoad({ state: "carregando" });
+  await loadJobs();
+}
 
 /** Downloads em andamento: board do Crate (Soulseek, SoundCloud) mais os
     jobs da Tidal na fila ou baixando. */
@@ -228,13 +254,9 @@ let booted = false;
 export async function bootCrateStore(): Promise<void> {
   if (booted) return;
   booted = true;
+  await loadJobs();
   try {
-    setJobsSignal(await slskJobs());
-  } catch (e) {
-    console.error("[crate] slskJobs falhou no boot:", e);
-  }
-  try {
-    await onSlskJobs((next) => setJobsSignal(next));
+    await onSlskJobs((next) => { setJobsSignal(next); setJobsLoad({ state: "pronto" }); });
   } catch (e) {
     console.error("[crate] onSlskJobs falhou ao assinar:", e);
   }
@@ -270,6 +292,7 @@ export function saveLastDest(dest: string): void {
 export function __resetForTests(): void {
   booted = false;
   setJobsSignal([]);
+  setJobsLoad({ state: "carregando" });
   knownReady = new Set();
   hydrated = false;
   setArrivals(new Map<string, number>());

@@ -42,7 +42,7 @@ import {
 import { guessFromSoundCloud, cleanTitle, type MetaGuess } from "../lib/trackMetaGuess";
 import { dedupMatch } from "../lib/dedup";
 import {
-  jobs, activeCount, bootCrateStore, loadLastDest, saveLastDest, newArrivalsCount, markArrivalsSeen,
+  jobs, jobsLoad, reloadJobs, activeCount, bootCrateStore, loadLastDest, saveLastDest, newArrivalsCount, markArrivalsSeen,
   tidal, refreshTidal, setCrateViewOpen, setCrateTidalFocus, saveSearchCache, loadSearchCache,
 } from "../store/crate";
 import { shortTidalLink, tidalStatusLabel, tidalStatusTone, isTidalActive } from "../lib/tidalFila";
@@ -55,6 +55,7 @@ import TidalTab from "./crate/TidalTab";
 import { FolderPicker, mergeFolders } from "./crate/FolderPicker";
 import { tabKeyHandler } from "../lib/tabKeys";
 import { pollWhileVisible } from "../lib/poll";
+import { EmptyState } from "../components/EmptyState";
 
 const CRATE_TABS = ["search", "queue", "tidal"] as const;
 const crateTabId = (t: (typeof CRATE_TABS)[number]) => `crate-tab-${t}`;
@@ -722,6 +723,10 @@ function CrateRow(props: {
   const state = createMemo<RowState>(() => deriveRowState(props.group, props.job));
   const sourceCount = () => props.group.alternates.length + 1;
 
+  /** Travou com fonte nova: "Trocar fonte" é a ação; Cancelar vira só o ícone
+      para as duas caberem numa linha da coluna de ações. */
+  const stalledWithSource = () => state() === "stalled" && props.job != null && hasUntriedSource(props.job);
+
   const isAlreadyOwnedRejection = createMemo(() => {
     const j = props.job;
     return !!(j && j.state.kind === "rejected" && isAlreadyOwnedReason(j.state.reason));
@@ -835,9 +840,13 @@ function CrateRow(props: {
             <button
               type="button"
               class="crate-btn crate-btn--quiet"
+              classList={{ "crate-btn--icon": stalledWithSource() }}
+              aria-label={stalledWithSource() ? "Cancelar" : undefined}
+              title={stalledWithSource() ? "Cancelar" : undefined}
               onClick={(e) => { e.stopPropagation(); if (props.job) props.onCancel(props.job.job_id); }}
             >
-              <Icon name={ICONS.close} size={12} /> Cancelar
+              <Icon name={ICONS.close} size={12} />
+              <Show when={!stalledWithSource()}> Cancelar</Show>
             </button>
           </Show>
           <Show
@@ -953,8 +962,18 @@ function CrateJobRow(props: {
 
         <div class="crate-r-act">
           <Show when={CANCELLABLE.has(kind())}>
-            <button type="button" class="crate-btn crate-btn--quiet" onClick={props.onCancel}>
-              <Icon name={ICONS.close} size={12} /> Cancelar
+            {/* Travou com fonte nova: Cancelar só com o ícone, para caber ao
+                lado do "Trocar fonte" numa linha. */}
+            <button
+              type="button"
+              class="crate-btn crate-btn--quiet"
+              classList={{ "crate-btn--icon": kind() === "stalled" && hasUntriedSource(props.job) }}
+              aria-label={kind() === "stalled" && hasUntriedSource(props.job) ? "Cancelar" : undefined}
+              title={kind() === "stalled" && hasUntriedSource(props.job) ? "Cancelar" : undefined}
+              onClick={props.onCancel}
+            >
+              <Icon name={ICONS.close} size={12} />
+              <Show when={!(kind() === "stalled" && hasUntriedSource(props.job))}> Cancelar</Show>
             </button>
           </Show>
           <Show when={(kind() === "stalled" || kind() === "failed") && hasUntriedSource(props.job)}>
@@ -1065,12 +1084,14 @@ function ScRow(props: {
 
         <span class="crate-avail" data-kind={kind()}>{AVAIL_LABEL[kind()]}</span>
 
+        {/* Ano na coluna estreita (104 px) e reproduções na larga (a do
+            destino no Soulseek): "12.345 reproduções" não cabia em 104. */}
         <div class="crate-r-meta">
-          {plural(props.r.playback_count, "reprodução", "reproduções")}
+          <Show when={year() != null}>{year()}</Show>
         </div>
 
         <div class="crate-r-meta">
-          <Show when={year() != null}>{year()}</Show>
+          {plural(props.r.playback_count, "reprodução", "reproduções")}
         </div>
 
         <div class="crate-r-dur">{formatDuration(props.r.duration_ms / 1000)}</div>
@@ -1462,7 +1483,19 @@ export default function Crate(props: { param?: string | null }) {
   // para o mais antigo (a VM devolve do mais antigo).
   const tidalActive = () => [...tidal.jobs].reverse().filter((j) => isTidalActive(j.status));
   const tidalDone = () => [...tidal.jobs].reverse().filter((j) => !isTidalActive(j.status));
-  const queueEmpty = () => jobs().length === 0 && tidal.jobs.length === 0;
+  /** "Fila vazia" só com as duas leituras respondidas: erro ou espera nunca se
+      disfarçam de fila vazia (regra dura de tela). */
+  const queueEmpty = () =>
+    jobsLoad().state === "pronto" && tidal.load !== "loading"
+    && jobs().length === 0 && tidal.jobs.length === 0;
+  const queueLoading = () =>
+    jobs().length === 0 && tidal.jobs.length === 0
+    && (jobsLoad().state === "carregando" || (jobsLoad().state === "pronto" && tidal.load === "loading"));
+  const jobsError = () => { const l = jobsLoad(); return l.state === "erro" ? l.error : null; };
+  function retryQueue() {
+    void reloadJobs();
+    if (tidal.load === "error") void refreshTidal();
+  }
   /** Pastas para o seletor (B7): as do acervo local e as que a fila da VM conhece. */
   const folderNames = createMemo(() => mergeFolders(folders().map((f) => f.name), tidal.pastas));
   /** "resultado de há N min" da busca que voltou do cache (B28). */
@@ -2059,9 +2092,9 @@ export default function Crate(props: { param?: string | null }) {
                   lista diz o mesmo (A11). */}
               <Show when={!searchId()}>
                 <div class="crate-search__kbd">
-                  <kbd class="crate-kbd">Enter</kbd>
-                  <kbd class="crate-kbd">↑↓</kbd>
-                  <kbd class="crate-kbd">→</kbd>
+                  <kbd class="kbd">Enter</kbd>
+                  <kbd class="kbd">↑↓</kbd>
+                  <kbd class="kbd">→</kbd>
                 </div>
               </Show>
             </div>
@@ -2267,9 +2300,9 @@ export default function Crate(props: { param?: string | null }) {
                 </div>
               </Show>
               <div class="crate-keys">
-                <kbd class="crate-kbd">↑↓</kbd> navegar
-                <kbd class="crate-kbd">→</kbd> fontes
-                <kbd class="crate-kbd">Enter</kbd> baixar
+                <kbd class="kbd">↑↓</kbd> navegar
+                <kbd class="kbd">→</kbd> fontes
+                <kbd class="kbd">Enter</kbd> baixar
               </div>
             </div>
           </Show>
@@ -2341,7 +2374,7 @@ export default function Crate(props: { param?: string | null }) {
                 <h3>Busque uma música ou cole um link</h3>
                 <p>A busca roda quando você aperta Enter, para não pesar a rede Soulseek.</p>
                 <div class="crate-empty__hintline">
-                  <kbd class="crate-kbd">Enter</kbd> busca aqui · <kbd class="crate-kbd">{modCombo("K")}</kbd> busca de qualquer tela
+                  <kbd class="kbd">Enter</kbd> busca aqui · <kbd class="kbd">{modCombo("K")}</kbd> busca de qualquer tela
                 </div>
               </div>
             </div>
@@ -2357,11 +2390,34 @@ export default function Crate(props: { param?: string | null }) {
             )}
           </Show>
 
-          <Show when={tidal.load === "error" && tidal.jobs.length > 0}>
+          {/* Leitura do board falhou: o erro no lugar da lista, com saída. A
+              Tidal, se também caiu, entra no mesmo bloco (um aviso só). */}
+          <Show when={jobsError()}>
+            <div class="crate-empty-wrap crate-state-wrap">
+              <EmptyState
+                tone="erro"
+                title="Não consegui ler a fila de downloads."
+                text={tidal.load === "error"
+                  ? "Nem o Soulseek local nem a fila da Tidal responderam. O que está baixando continua; a lista volta quando eles responderem."
+                  : "O Soulseek local não respondeu. O que está baixando continua; a lista volta quando ele responder."}
+                actions={[{ label: "Tentar de novo", onClick: retryQueue, icon: ICONS.refresh }]}
+              />
+            </div>
+          </Show>
+          <Show when={queueLoading()}>
+            <div class="crate-empty-wrap crate-state-wrap">
+              <EmptyState tone="carregando" title="Carregando a fila…" />
+            </div>
+          </Show>
+
+          <Show when={tidal.load === "error" && !jobsError()}>
             <div class="crate-banners">
               <div class="crate-banner" data-tone="rose" role="alert" title="Endereço da fila e motivo no log do app">
                 <Icon name={ICONS.alert} size={15} />
-                <p>{tidal.loadError ?? "Não consegui falar com a fila de downloads da Tidal."} Os downloads da Tidal abaixo podem estar desatualizados.</p>
+                <p>
+                  {tidal.loadError ?? "Não consegui falar com a fila de downloads da Tidal."}
+                  {tidal.jobs.length > 0 ? " Os downloads da Tidal abaixo podem estar desatualizados." : ""}
+                </p>
                 <span class="crate-banner__sp" />
                 <button type="button" class="crate-banner__act" onClick={() => void refreshTidal()}>Tentar de novo</button>
               </div>

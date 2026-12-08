@@ -169,9 +169,13 @@ function Cover(props: { url: string | null; round?: boolean; size?: "lg" }) {
 }
 
 // ── linhas ─────────────────────────────────────────────────────────
-function Marks(props: { hires: boolean; owned: boolean }) {
+/** Marcas da linha. A pílula do job (na fila, baixando, parcial…) mora aqui,
+    com o Hi-Res e o "no acervo": é estado, não ação, e na coluna das ações
+    ela empurrava os botões para uma segunda linha. */
+function Marks(props: { hires: boolean; owned: boolean; job?: RowJob }) {
   return (
     <span class="tdl-marks">
+      <Show when={props.job && props.job.kind !== "sending" ? props.job : null}>{(st) => <JobPill state={st()} />}</Show>
       <Show when={props.owned}>
         <span class="tdl-owned" title="Já está no acervo"><Icon name={ICONS.check} size={12} /> no acervo</span>
       </Show>
@@ -230,10 +234,10 @@ function TrackRow(props: {
         <span class="tdl-title" title={props.t.titulo}>{props.t.titulo}</span>
         <span class="tdl-sub" title={trackSub(props.t)}>{trackSub(props.t)}</span>
       </div>
-      <Marks hires={props.t.hires} owned={!!props.owned} />
+      <Marks hires={props.t.hires} owned={!!props.owned} job={props.job} />
       <span class="tdl-num">{fmtDur(props.t.duracao_s * 1000)}</span>
       <span class="tdl-acts">
-        <Show when={props.job}>{(st) => <JobPill state={st()} />}</Show>
+        <Show when={props.job?.kind === "sending" ? props.job : null}>{(st) => <JobPill state={st()} />}</Show>
         <Show when={!rowBusy(props.job)}>
           {/* O rádio é descoberta, não download: fica também na faixa que já está no acervo. */}
           <button type="button" class="crate-btn crate-btn--quiet tdl-act--hover" title="Abre a prévia do rádio desta faixa"
@@ -272,10 +276,10 @@ function AlbumRow(props: { a: TidalAlbum; job: RowJob; onOpen: (a: TidalAlbum) =
         <span class="tdl-title" title={props.a.titulo}>{props.a.titulo}</span>
         <span class="tdl-sub" title={sub()}>{sub()}</span>
       </div>
-      <Marks hires={props.a.hires} owned={false} />
+      <Marks hires={props.a.hires} owned={false} job={props.job} />
       <span class="tdl-num">{fmtListDur(props.a.duracao_s * 1000)}</span>
       <span class="tdl-acts">
-        <Show when={props.job}>{(st) => <JobPill state={st()} />}</Show>
+        <Show when={props.job?.kind === "sending" ? props.job : null}>{(st) => <JobPill state={st()} />}</Show>
         <Show when={!rowBusy(props.job)}>
           <button type="button" class="crate-btn crate-btn--quiet tdl-act--hover" onClick={(e) => { e.stopPropagation(); props.onOpen(props.a); }}>
             Escolher faixas

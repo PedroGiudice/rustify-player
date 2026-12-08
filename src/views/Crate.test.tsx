@@ -1730,6 +1730,19 @@ describe("Crate — fila única com a Tidal (B6, A17)", () => {
     expect(screen.getByRole("tab", { name: /Tidal/ }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("leitura da fila que falha mostra o erro com saída, nunca 'Fila vazia'", async () => {
+    mocks.slskJobs.mockRejectedValueOnce("coordinator indisponível").mockResolvedValueOnce([
+      job({ job_id: "r", state: { kind: "ready", track_id: "1" } }),
+    ]);
+    render(() => <Crate />);
+    await userEvent.click(screen.getByRole("tab", { name: /Fila/ }));
+    expect(await screen.findByText("Não consegui ler a fila de downloads.")).toBeInTheDocument();
+    expect(screen.queryByText("Fila vazia")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Tentar de novo/ }));
+    await waitFor(() => expect(screen.queryByText("Não consegui ler a fila de downloads.")).toBeNull());
+    expect(screen.getByText(/Terminadas/)).toBeInTheDocument();
+  });
+
   it("Limpar terminadas chama o backend (A25)", async () => {
     mocks.slskJobs.mockResolvedValue([job({ job_id: "r", state: { kind: "ready", track_id: "1" } })]);
     render(() => <Crate />);
