@@ -12,6 +12,8 @@ import { TrackRowList } from "../components/TrackRowList";
 import { playTrack, playQueueUpcoming } from "../components/PlayerBar";
 import { queueEndNote, queueMeta, radioReason } from "../components/QueueDrawer";
 import { navigate } from "../router";
+import { EmptyState } from "../components/EmptyState";
+import { ICONS } from "../components/Icon";
 
 export default function Queue() {
   const upcoming = () => player.queue.slice(player.queueIndex + 1);
@@ -73,10 +75,7 @@ export default function Queue() {
         </Show>
 
         <Show when={!player.currentTrack && upcoming().length === 0}>
-          <div class="empty-state">
-            <p class="empty-state__title">Fila vazia</p>
-            <p class="empty-state__hint">Toque algo da biblioteca para começar.</p>
-          </div>
+          <EmptyState icon={ICONS.queue} title="Fila vazia" text="Toque uma faixa da biblioteca para começar." />
         </Show>
       </div>
     </article>
