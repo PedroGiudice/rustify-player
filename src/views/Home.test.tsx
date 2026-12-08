@@ -210,11 +210,53 @@ describe("Home — card de retomada (A7)", () => {
 
   it("plural: 1 faixa, n faixas", async () => {
     const { container } = render(() => <Home />);
-    await vi.waitFor(() => expect(container.querySelectorAll(".hero-tile").length).toBe(3));
+    // Sem faixa e sem histórico o destaque é o aleatório (largo) e o card de
+    // aleatório repetido sai: dois cards.
+    await vi.waitFor(() => expect(container.querySelectorAll(".hero-tile").length).toBe(2));
     const subs = Array.from(container.querySelectorAll(".hero-tile__sub")).map((e) => e.textContent ?? "");
     expect(subs).toContain("50 faixas");
     // Sem recomendação, o terceiro card é o primeiro álbum (1 faixa).
     expect(subs.some((t) => t.endsWith("1 faixa"))).toBe(true);
+  });
+});
+
+// Destaque do hero sem faixa no player (a sessão expira em 6 h).
+describe("Home — destaque sem faixa no player", () => {
+  const last = { id: "77", title: "Última", artist_name: "Banda Y", album_title: "D", album_cover_path: "/u.webp", album_year: 2020, duration_ms: 200000, path: "/u.flac", lrc_path: null, last_played: 1_000 };
+
+  it("com histórico: 'Continuar' com a última faixa, capa de fundo e o aleatório ao lado", async () => {
+    vi.mocked(tauri.libListHistory).mockResolvedValueOnce([last] as any);
+    const { container } = render(() => <Home />);
+    await vi.waitFor(() => expect(container.querySelectorAll(".hero-tile").length).toBe(3));
+    const tile = container.querySelector(".hero-tile--feature") as HTMLButtonElement;
+    expect(tile.querySelector(".hero-tile__eyebrow")!.textContent).toBe("Continuar");
+    expect(tile.querySelector(".hero-tile__title")!.textContent).toBe("Última · Banda Y");
+    expect(tile.querySelector(".hero-tile__sub")!.textContent).toBe("tocou just now");
+    expect(tile.classList.contains("hero-tile--has-cover")).toBe(true);
+    expect(tile.classList.contains("hero-tile--wide")).toBe(false);
+    // Sem faixa no player não há estado ao vivo para o ponto.
+    expect(tile.querySelector(".dot")).toBeNull();
+    expect(container.textContent).toContain("Tocar tudo em aleatório");
+    fireEvent.click(tile);
+    expect(mockSetQueue).toHaveBeenCalledWith([last], 0);
+    expect(mockPlayTrack).toHaveBeenCalledWith(last);
+  });
+
+  it("sem histórico: o destaque é o aleatório, largo, sem o card repetido", async () => {
+    const { container } = render(() => <Home />);
+    await vi.waitFor(() => expect(container.querySelector(".hero-tile--feature")).toBeTruthy());
+    const tile = container.querySelector(".hero-tile--feature")!;
+    expect(tile.classList.contains("hero-tile--wide")).toBe(true);
+    const titles = Array.from(container.querySelectorAll(".hero-tile__title")).map((e) => e.textContent);
+    expect(titles.filter((t) => t === "Tocar tudo em aleatório").length).toBe(1);
+  });
+
+  it("faixa sem artista não deixa o separador pendurado; pausada apaga o ponto", async () => {
+    Object.assign(mockPlayer, { currentTrack: { ...last, artist_name: null }, isPlaying: false, durationSecs: 240, positionSecs: 60 });
+    const { container } = render(() => <Home />);
+    await vi.waitFor(() => expect(container.querySelector(".hero-tile--feature .hero-tile__title")).toBeTruthy());
+    expect(container.querySelector(".hero-tile--feature .hero-tile__title")!.textContent).toBe("Última");
+    expect(container.querySelector(".hero-tile--feature .dot")!.classList.contains("dot--idle")).toBe(true);
   });
 });
 
@@ -249,7 +291,7 @@ describe("Home — descoberta do dia (B5)", () => {
 
   it("sem recomendação nenhuma, mantém o card do acervo", async () => {
     const { container } = render(() => <Home />);
-    await vi.waitFor(() => expect(container.querySelectorAll(".hero-tile").length).toBe(3));
+    await vi.waitFor(() => expect(container.querySelectorAll(".hero-tile").length).toBe(2));
     expect(container.querySelector(".hero-tile--discovery")).toBeNull();
     expect(container.textContent).toContain("Do seu acervo");
   });
