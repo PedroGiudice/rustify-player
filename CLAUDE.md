@@ -138,10 +138,11 @@ RESERVADOS (sem serviço exposto a proteger); gatilho de reabertura na spec.
 Trabalho de UI passa pelo Impeccable; contexto em `PRODUCT.md` e `.impeccable/config.json`.
 Sistema visual documentado em `DESIGN.md` (tokens, papéis, regras nomeadas, componentes; sidecar
 `.impeccable/design.json`; gerado em 26/10/2026 do app real, atualizado em 31/10 pelo código da
-varredura 2, sem captura nova): tela nova e crítica partem dele.
-A tela renderizada é avaliada no app REAL da cmr-auto pela ponte
-(`scripts/impeccable/app_eval.sh capture|detect`), não num navegador: procedimento, motivo e
-pontos cegos em `.claude/rules/impeccable.md`.
+varredura 2, sem captura nova; em 08/12 pela leva de acabamento): tela nova e crítica partem dele.
+Conferência visual ANTES do release = `python3 scripts/ui-lab/capture.py --build --shots <cenas>`
+(WebKitGTK da VM, mock do `__TAURI__`, fixtures; sem autorização; `scripts/ui-lab/README.md`).
+DEPOIS do release = app real da cmr-auto pela ponte (`scripts/impeccable/app_eval.sh
+capture|detect`), com autorização do CEO. Procedimento e pontos cegos em `.claude/rules/impeccable.md`.
 
 Avaliação completa de 26/10/2026 (17 comandos em modo proposta, consolidada em
 `docs/contexto/26102026-impeccable-avaliacao.md`: critique 27/40, audit 12/20) e leva 1
@@ -239,6 +240,31 @@ motor e Crate nas rules por área. Tokens e componentes novos: `DESIGN.md`.
   `validate.py` lá antes do deploy.
 - **Régua**: a cobertura ganhou "Perfil do seek" (`wave_profile_v` = 1).
 - A27 de 26/10 (tokens de espaçamento) entrou aqui como A48 (`--space-*`).
+
+### Leva de acabamento de 08/12 (no código, sem .deb ainda)
+
+O que mudou por tela: `docs/contexto/08122026-impeccable-leva-acabamento.md`; sistema visual no
+`DESIGN.md`. Regras e armadilhas que ficam:
+- **Polir sem ver a tela produz defeito**: a fase de conferência no ui-lab derrubou metade da
+  fase 1 (coração, largura fixa da pílula, `scrollbar-gutter`, véu por card). ui-lab antes do release.
+- **Orçamento de brilho das cenas WebGL**, em qualquer paleta: luminância de área (box 48 px)
+  <= 0,22 e média do quadro <= 0,14. A capa decide matiz e croma, não o brilho (Tinta, Riso).
+- **Herói do Now Playing** (`src/lib/heroInk.ts`): escala `--np-fg-*` + zona de leitura
+  `.np__reading::before` (véu `--np-veil`). Mede contra `GL_WORST_AREA_Y` 0,22 = o teto acima:
+  subir o teto de uma cena exige refazer o véu. Duplas que precisam ficar iguais: 18 px / 0,78
+  (`RAIL_FADE_*` do `NowPlaying.tsx` e a máscara do `.np__lyrics-viewport`); `LYRICS_TINT`
+  (`lib/lyricsInk.ts`) e `--lyrics-smoke-rgb`.
+- Texto solto sobre o fundo animado é defeito: assenta em vidro (`.card-grid`, `.pl-grid`,
+  carregando) ou tem zona de leitura (`.lib-onbg`, por degradê).
+- **Nada de `filter` em pseudo-elemento por card**: uma camada de composição por card e quadrado
+  preto no canto da Início no WebKitGTK 2.52.
+- **A vista usa `overflow-y: scroll`**: o WebKitGTK 2.52 aceita `scrollbar-gutter: stable` no
+  `CSS.supports` e não reserva a faixa (a Biblioteca pulava 11 px entre abas).
+- Menu de contexto divide a posição pelo zoom do `<html>` (`rootZoom`/`placeMenu` em
+  `TrackContextMenu.tsx`); overlay novo posicionado por clique faz o mesmo.
+- Camadas do shell só pela escala `--z-*` do `:root`; movimento reduzido só no bloco ÚNICO do fim do
+  CSS; `src/styles/system.test.ts` trava curva em toda transição, ordem dos `--z-*` e escala de raio.
+- Shader: nada de hash de seno alimentado com `gl_FragCoord` (vira listra na GPU da cmr-auto).
 
 ## TweaksPanel e o hub de customizacao
 
@@ -385,7 +411,10 @@ Riso 2,9 ms, Nebula reduzida 4,4 ms, Tinta 8,4 ms).
 - Tinta (0.2.85): as 6 camadas tem BRILHO FIXO (degraus de L do OKLab,
   `gl/paintPalette.ts`) e a capa decide so o tom — capa clara de um tom so
   (verde-limao) pintava 93% do fundo com luminancia 0,6-0,8; agora a media
-  fica em ~0,11. Escuras no tom de ink, claras no de ink2 (ou giradas 20°
+  fica em ~0,11. Desde 08/12 a camada mais clara tem teto L 0,55
+  (`PAINT_L` = 0,15..0,55): a Tinta cabe no orçamento de brilho das cenas
+  (área <= 0,22, média <= 0,14; medido 0,52 -> 0,22 no quadro). A Riso segue
+  a mesma doutrina (brilho fixo, ver abaixo). Escuras no tom de ink, claras no de ink2 (ou giradas 20°
   para o creme quando ink2 = ink). Zonas por camada: escuro se espalha com
   o grave, meio sobe com os medios, claro cresce/brilha com os agudos; o
   kick incha tudo, ~40% de uma camada no beat depth padrao.
@@ -397,20 +426,17 @@ Riso 2,9 ms, Nebula reduzida 4,4 ms, Tinta 8,4 ms).
   camada), metas travadas no replay do sinal real com os ajustes do CEO
   de 11/10 (Bass 0,30 / Mid 0,10 / Treble 0,60 / suavizacao 1,0) e com
   os padrao (`paintRiso.test.ts`). Mid 0,10 limita a zona do meio.
-- **Pele da Riso (31/10, pedido do CEO: "não fundir direto de volta")**:
-  tocando, o grave infla as manchas e recolava o pedaço recém-solto (35%
-  das separações voltavam em até 2 s; parado, 0%). Agora a CPU acha os
-  pedaços numa grade 64 colunas a ~20 Hz (`scenes/risoSkin.ts`, centros
-  analíticos) e, no par que se separou, liga uma pele (sobe 2 s, cheia até
-  6 s, some até 12 s, tempo REAL: quem recola é o grave, não o relógio
-  virtual). A pele tira do par min·(min/max)² (só o pescoço; tirar min puro
-  encolhia as manchas num salto) e, no reencosto, o shader risca uma costura
-  de papel onde as duas manchas pesam igual. Metas no replay real
-  (`risoSkin.test.ts`): re-fusões em até 2 s tocando 0,5/min -> 0, blob
-  único tocando 60% -> 55%, parado igual. Shader DESENROLADO (5 manchas, 10
-  pares em escalares): com laço e `float f[5]` a GPU Intel foi a 15,5 ms.
-  Custo 3,5 ms sem pele (84% do tempo), 6,6-6,8 ms com. Câmera 2% mais longe
-  (`RISO_ZOOM`, shader e grade da CPU).
+- **Pele da Riso (refeita em 08/12; pedido de 31/10: "não fundir direto de volta")**:
+  tocando, o grave infla as manchas e recolava o pedaço recém-solto. A pele de 31/10
+  cortava o campo do par e riscava costura (vale em V = corte reto dentro da mancha, print
+  do CEO); saiu. Agora mora na DINÂMICA (`scenes/risoSkin.ts`): a CPU acha os pedaços (grade
+  64 colunas, ~20 Hz) e a mancha que se soltou ganha um teto de escala que nasce no tamanho
+  do quadro, desce em 2 s, segura até 6 s e solta até 12 s (tempo real) sem reinflar com o
+  grave. Shader = soma pura de metaballs, sem `uSkin` nem costura. Metas no replay
+  `fft-real-2609` (`risoSkin.test.ts`): refusões em até 2 s tocando 0; blob único tocando
+  58,3 %; parado igual à cena sem pele. Brilho fixo: mancha L 0,47, miolo L 0,59 (OKLab,
+  `RISO_L_*` em `riso.ts`); grão por hash sem seno. Custo novo ainda NÃO medido na cmr-auto
+  (esperado ~3,3-3,5 ms; medir no gl-bench). Câmera 2% mais longe (`RISO_ZOOM`).
 - `src/gl/meta.ts` NAO importa codigo de GL (nomes das cenas +
   `glStatus`); e o que store e Tweaks consomem. O componente pesado
   (`components/GlBackground.tsx`) entra por `lazy()` no App e quem roda
@@ -483,8 +509,9 @@ Riso 2,9 ms, Nebula reduzida 4,4 ms, Tinta 8,4 ms).
   motor chama `resetGlStatus()`.
 - DPR fixo em 1 e o fps medido no app aparece no Tweaks — é o gate da
   feature, não enfeite. **Resolução real (medida pela ponte em 26/09):
-  o CEO usa monitor externo 1920x1080 e o zoom do Tweaks em 1,15, então
-  o canvas do fundo tem 1857x1048 (~1,95 MP), quase o DOBRO dos
+  o CEO usa monitor externo 1920x1080 (zoom do Tweaks 1,1, lido do
+  localStorage dele em 08/12; janela 1866x1048) e o canvas do fundo
+  mede 1857x1048 (~1,95 MP), quase o DOBRO dos
   1366x768 da tela do notebook** que as medições antigas supunham. Medir
   sempre na resolução real. A CPU da cmr-auto roda a 97-98 °C sob uso
   (throttling possível): separar custo de cena de engasgo térmico.

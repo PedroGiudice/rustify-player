@@ -37,6 +37,15 @@ colors:
   gl-canvas: "#000000"
   on-scrim: "#ffffff"
   on-scrim-2: "rgba(255, 255, 255, 0.88)"
+  on-scrim-ink: "#111111"
+  # Escala clara do herói do Now Playing sobre o véu escuro (WebGL), ponto de
+  # partida de src/lib/heroInk.ts; o app recalcula contra o pior fundo.
+  np-fg-1: "#f5f5f5"
+  np-fg-2: "#e8e8e8"
+  np-fg-4: "#dedede"
+  np-fg-5: "#d6d6d6"
+  np-fg-7: "#b0b0b0"
+  lyrics-smoke: "rgb(15, 17, 16)"
   # S24 (src/mobile/styles/tokens.css): tema escuro fixo do handoff mobile.
   s24-surface-lowest: "#050505"
   s24-surface-base: "#0c0c0c"
@@ -277,6 +286,13 @@ components:
     textColor: "{colors.carbon-1}"
     rounded: "{rounded.xl}"
     padding: "16px 18px 14px"
+  card-grid-sheet:
+    # Folha de vidro sob as grades de capas (.card-grid, .pl-grid): tom + alpha
+    # (--glass-alpha − 0,07), sem backdrop-filter.
+    backgroundColor: "rgba(255, 255, 255, 0.78)"
+    textColor: "{colors.carbon-4}"
+    rounded: "{rounded.xl}"
+    padding: "14px 14px 16px"
   input-search:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.carbon-1}"
@@ -298,6 +314,15 @@ components:
     textColor: "{colors.carbon-5}"
     rounded: "{rounded.xl}"
     padding: "72px 40px"
+  empty-state-compact:
+    backgroundColor: "transparent"
+    textColor: "{colors.carbon-5}"
+    padding: "28px 24px"
+  empty-state-loading:
+    backgroundColor: "rgba(255, 255, 255, 0.78)"
+    textColor: "{colors.carbon-5}"
+    rounded: "{rounded.xl}"
+    padding: "28px 24px"
   empty-state-error:
     backgroundColor: "{colors.err-bg}"
     textColor: "{colors.carbon-4}"
@@ -420,7 +445,28 @@ regido por tema.
   escuro os re-ancora no canvas (#171c1a …).
 - **Sobre scrim** (`--on-scrim` #ffffff, `--on-scrim-2` 88 %): texto sobre capa
   escurecida (hero-tile de retomada e de descoberta). Única cor branca literal
-  do sistema, e só sobre scrim preto.
+  do sistema, e só sobre scrim preto. `--on-scrim-ink` (#111111) é a tinta
+  sobre o botão branco que pousa no scrim (CTA do hero-tile com capa): quase
+  preto fixo, porque o `--fg-1` do tema escuro sumiria no branco.
+- **Herói do Now Playing** (`--np-fg-1/2/4/5/7`, `--np-tag-fg/bg`,
+  `--np-veil`; `src/lib/heroInk.ts`): o título, o artista, o selo e a ficha
+  ficam soltos sobre o fundo animado, então têm escala própria, medida contra
+  o pior fundo já composto com a zona de leitura. No WebGL parte de
+  #f5f5f5 / #e8e8e8 / #dedede / #d6d6d6 / #b0b0b0 sobre véu preto a 0,28
+  (pior ponto: título 6,0:1, artista 5,4, rótulos da ficha 4,9, álbum 4,5); no
+  2D parte da escala do tema e o véu tem a cor do canvas do tema a 0,5 (tema
+  claro não escurece). A escala do tema fica intacta para os botões do estado
+  vazio, que moram sobre `--bg-paper`.
+- **Zona de leitura** (`.np__reading::before`): véu elíptico atrás do bloco de
+  texto do herói, 200 px além dele, platô até 55 % e queda smootherstep em 11
+  paradas (sem aresta, sem faixa de Mach); só degradê estático, sem filter.
+  Rótulo solto sobre o fundo nas vistas ambientes (`.lib-onbg`: dia do
+  Histórico, título de seção, contagem do filtro) usa véu do mesmo espírito em
+  três camadas de degradê no tom de `--bg-canvas` (60 % → 0), sem filter, e
+  texto em `--fg-4`.
+- **Vidro fumê da letra** (`--lyrics-smoke-rgb` 15,17,16): tom fixo do card de
+  letra, independente do tema; o alpha vem do knob `--lyrics-bg-alpha`. É a
+  mesma `LYRICS_TINT` de `lib/lyricsInk.ts`: mudou um, muda o outro.
 - **Canvas do fundo WebGL** (`GL_CANVAS` #000000): preto puro fixo, não vem do
   tema (decisão do CEO, 20/09/2026).
 - **Ink do fundo** (`--bg-ink` / `--bg-ink-rgb`, repouso #171717): a cor das
@@ -436,7 +482,9 @@ regido por tema.
   só estado, nunca decoração. Verde = ponto "rede ok" no Crate, bench ok;
   âmbar = qualidade lossy na pílula de formato, bench baixo, ponte MCP
   conectada (alguém de fora pode mexer na tela); rosa = like ligado
-  (coração) e erro. Cada um é um trio ring/bg/fg.
+  (coração) e erro. Cada um é um trio ring/bg/fg. Para banner e chip de
+  estado sobre o paper, `--sig-{ok,warn,err}-wash` (ring a 10 % sobre o paper)
+  e `--sig-{ok,warn,err}-line` (30 %), em vez de `color-mix` solto.
 - **Pontos de estado** (31/10/2026): o halo é só do aviso; verde "tudo certo"
   e ponto neutro (faixa não medida, `--fg-6`) não brilham. No Crate o âmbar
   tem papel: "na fila" e "baixando" são espera normal, em tinta neutra; âmbar
@@ -466,6 +514,18 @@ acromática e deixa o acento do tema. Os sinais ok/aviso/erro se medem onde
 moram: sobre soft, faint e o próprio `-bg` (rgba composto sobre o paper). O
 checker do tema (`load_theme`, `theme_contrast_checks`) e o `validate.py`
 reprovam o que falha e avisam quando dois sinais colapsam (ΔE OKLab < 5).
+O pior ponto do fundo animado tem teto: toda cena WebGL, em qualquer paleta,
+cabe no **orçamento de brilho** (luminância de área, box de 48 px, <= 0,22;
+média do quadro <= 0,14). A capa decide matiz e croma das cenas, não o
+brilho. O herói do Now Playing mede contra esse teto (`GL_WORST_AREA_Y` em
+`heroInk.ts`): cena nova ou mais clara que estoura o orçamento quebra a
+leitura do herói.
+
+**A Regra do Texto Assentado.** Texto solto sobre o fundo animado é defeito.
+Ou assenta em vidro (tabela de faixas, grades de capas, painéis da Início,
+Stations e Crate, faixa de "carregando"), ou tem zona de leitura (herói do
+Now Playing, `.lib-onbg`). Sob a mancha clara da Riso, `--fg-5` solto dava
+1,6:1.
 
 ## Typography
 
@@ -570,9 +630,19 @@ alinhada ao gutter. A Home empilha hero-grid (`1.8fr 1fr 1fr`, gap 10 px),
 seção de linhas e grade de cards (`minmax(176px, 1fr)`, gap `22px 16px`). O
 Now Playing é a exceção: capa de 200 px e título lado a lado em
 `auto minmax(0,1fr)` com gap 28 px, card de letra flutuante arrastável, e um
-ponto de quebra que vale (760 px reduz a capa para 160 px). A
-resolução real do dono é 1920x1080 com zoom 1,15 na UI, o que dá um canvas de
-1857x1048: medir sempre aí.
+ponto de quebra que vale (760 px reduz a capa para 160 px). O dono usa
+monitor 1920x1080 com zoom 1,1 na UI (lido do localStorage dele em 08/12) e
+janela de 1866x1048; o canvas do fundo medido no app tem 1857x1048. Medir
+sempre aí (o ui-lab nasce nessa configuração).
+
+**A vista sempre reserva a barra de rolagem** (`.view { overflow-y: scroll }`,
+trilho transparente, sem polegar quando não rola). Com `auto` a barra só
+existia quando o conteúdo rolava, e a vista pulava ~11 px entre telas e abas.
+`scrollbar-gutter: stable` não serve: o WebKitGTK 2.52 o aceita no
+`CSS.supports` e não reserva a faixa. Barra de rolagem tem receita única
+(vista, paleta, gaveta, Tweaks, Mover, destino do Crate): polegar de 4 px em
+`--fg-8` (borda transparente com `background-clip`), `--fg-7` no hover,
+trilho e canto transparentes.
 
 **Containers, não viewport.** A barra do player (container `pb`, cortes em
 1500/1300/1100 px), o lado esquerdo dela (`pbl`, 340/260) e o Crate
@@ -621,9 +691,27 @@ luminância sozinha não separa o que flutua.
 Há uma segunda camada de profundidade, só no desktop: o fundo animado global
 (`.app-bg`) fica atrás de tudo com `isolation: isolate`. No Now Playing ele está
 em modo `focused` (opacidade 1, sem filtro); nas demais vistas, `ambient`
-(opacidade 0,8, `blur(8px) saturate(0.9)`), com transição de 420 ms. Superfícies
-translúcidas (vidro) deixam esse fundo vazar: a tabela de faixas sem
-backdrop-filter, o card de letra com `blur(var(--glass-blur))`.
+(opacidade 0,8, `blur(8px) saturate(0.9)`), com transição de `--dur-ambient`
+(420 ms; no WebGL o motor faz o recuo, ver Fundo animado). Superfícies
+translúcidas (vidro) deixam esse fundo vazar sem backdrop-filter, na mesma
+folha (`rgba(var(--glass-tint), calc(var(--glass-alpha) - 0.07))`, borda
+`--line-2`, raio 12): tabela de faixas, grades de capas de Álbuns, Artistas e
+Playlists (`.card-grid`, `.pl-grid`, padding `14px 14px 16px`, sem
+`overflow: hidden` para o levantar da capa e o anel de foco não serem
+recortados), álbuns da Início (a seção é a folha; a grade dentro dela fica sem
+caixa), cabeçalho "Todas as stations" e "Fora do rádio", textos soltos do
+Crate ("fontes ok", títulos de seção, avisos da Tidal) e o estado
+"carregando". O card de letra é o único vidro com desfoque de verdade.
+
+### Camadas do shell (z-index)
+O que flutua sobre a vista usa a escala `--z-*` do `:root`, de baixo para
+cima: `--z-tip` 10 (dica do modo só-ícones), `--z-popover` 20 (menu preso a
+um botão), `--z-selbar` 45 (barra da seleção múltipla), `--z-panel` 50
+(Tweaks), `--z-notice` 60 (aviso flutuante), `--z-scrim` 90 (véu da gaveta),
+`--z-drawer` 95 (gaveta da fila), `--z-palette` 100 (⌘K e Mover), `--z-toast`
+120, `--z-menu` 300 (menu de contexto), `--z-hud` 900 (Recursos). O que só
+empilha dentro do próprio componente (0 a 3) fica com o número local. Número
+solto acima disso é defeito; `src/styles/system.test.ts` trava a ordem.
 
 ### Shadow Vocabulary
 - **Hairline** (`0 1px 0 rgba(0,0,0,0.02)`): hover de hero-tile e station card.
@@ -631,6 +719,8 @@ backdrop-filter, o card de letra com `blur(var(--glass-blur))`.
 - **Compact** (`0 6px 18px rgba(0,0,0,0.05)`): capa do Now Playing.
 - **Hover** (`0 8px 24px rgba(0,0,0,0.06)`; Really Dark `0 8px 24px rgba(0,0,0,0.6)`): capa levantada 2 px no hover; painéis flutuantes (Tweaks, menus).
 - **Knob** (`0 1px 2px rgba(0,0,0,0.18)`): thumb do fader e do slider.
+- **Raised** (`--shadow-raised`, `0 1px 2px rgba(0,0,0,0.04)`): degrau escolhido dentro de um trilho (botão ativo do segmented).
+- **Float** (`--shadow-float`, `0 12px 48px -16px rgba(0,0,0,0.45), 0 2px 8px -2px rgba(0,0,0,0.28)`): painel que flutua sobre a capa e o fundo animado (card de letra); mais funda que Hover, que é de painel sobre a moldura.
 - **Halo** (`color-mix(in srgb, var(--blue-ring) calc(var(--halo-alpha) * N%), transparent)`, `--halo-alpha` 0,10): anel difuso em volta do ponto do eyebrow e do selo NOW PLAYING; o tema regula a intensidade em `effects.halo`.
 
 ### Named Rules
@@ -641,6 +731,12 @@ Sombra só em resposta a estado (hover) ou em painel que flutua sobre a vista.
 var(--glass-alpha))`). `backdrop-filter` só em painel pequeno e flutuante
 (card de letra); nunca em tela cheia sobre o canvas animado, que custa repaint
 por quadro no WebKitGTK.
+
+**A Regra do Filtro por Card.** Nada de `filter: blur()` (nem outro `filter`)
+em pseudo-elemento repetido por card ou por linha. Cada um vira uma camada de
+composição no WebKitGTK, e na 2.52 isso deixou um quadrado preto no canto da
+Início. Véu por card em degradê também falhou (a emenda entre vizinhos
+aparece): a grade inteira vai para uma folha de vidro.
 
 ## Shapes
 
@@ -688,15 +784,18 @@ aparece no hover ou no foco de teclado.
   tudo" vira a confirmação) e só o segundo age; o que dá para desfazer usa o
   toast com Desfazer em vez de confirmação.
 - **Focus:** `--focus-outline` (2 px sólido `--blue-ring`, offset 2 px) para
-  teclado; `--ring-focus` (box-shadow 0 0 0 2px) em campos.
+  teclado; `--ring-focus` (box-shadow 0 0 0 2px) em campos;
+  `--ring-focus-inset` (o mesmo anel por dentro) em linha de lista dentro de
+  contêiner que recorta (Crate, diálogo Mover). No herói do Now Playing o anel
+  usa o acento já medido do selo (`--np-tag-fg`).
 - **Transições:** `background`/`color`/`border-color` em `--dur-base` (150 ms)
   com `--ease-out` (`cubic-bezier(0.16, 1, 0.3, 1)`, desacelera de verdade);
   toda transição do CSS declara a curva (sem curva o navegador usa `ease`).
   Toque afunda chip (0,96), item de navegação (0,98) e hero-tile (0,995) via
   `:active` em `--dur-press` (80 ms), e todo botão rotulado afunda (Crate,
   seleção, toast, Tweaks, cabeçalho de biblioteca; na barra só letra, fila e
-  mudo); nunca animar play/pause, anterior, próxima nem seek. Curtir pulsa uma vez (1 → 1,22 → 1 em 240 ms), só ao
-  curtir.
+  mudo); nunca animar play/pause, anterior, próxima nem seek. Curtir pulsa uma vez (1 → 1,22 → 1 em
+  `--dur-pulse`, 240 ms), só ao curtir.
 - **Movimento (vocabulário único, 27/10/2026):** só `opacity` e `transform`.
   Vista entra em `--dur-screen` (360 ms, sobe 6 px) em toda rota. Painel
   (Tweaks, fila, paleta, diálogo Mover, card de letra) entra em `--dur-enter`
@@ -713,8 +812,8 @@ aparece no hover ou no foco de teclado.
   conjunto pequeno e fixo na entrada da vista (hero-tiles, cards de station,
   `--stagger-step` 30 ms, teto de 7 passos); lista de faixas nunca escalona.
   Componente que sai com animação passa por `createPresence`
-  (`lib/motion.ts`, atributo `data-leaving`): diálogo Mover e SelectionBar
-  saem em `--dur-med` com `--ease-in`. Exceção de progresso: a barra da busca
+  (`lib/motion.ts`, atributo `data-leaving`): diálogo Mover, SelectionBar e
+  toast saem em `--dur-med` com `--ease-in`. Exceção de progresso: a barra da busca
   do Crate anda em 800 ms linear (é tempo, não gesto).
   Tema troca as durações em `motion.fast/base/med/screen/enter/press/stagger`.
 
@@ -742,6 +841,22 @@ aparece no hover ou no foco de teclado.
   subtítulo 12 carbono 5, duração em mono à direita; hover soft; faixa atual
   com borda esquerda de 2 px em `--blue-ring` e título em `--blue-fg`; linha
   selecionada com `--primary` a 14 % e borda a 55 %.
+- **Tabela de faixas** (`.tracks`, vidro): o traço de 2 px da atual e da
+  selecionada mora na LINHA (`.tracks__row::before`), não na célula do
+  número, então um intervalo marcado com Shift sai contínuo; atual e
+  selecionada juntas mostram os dois traços lado a lado. Coluna do número de
+  48 px em mono 11 `--fg-4`, guardando lugar para o indicador de tocando.
+  Texto secundário em `--fg-4` (o `--fg-5` dava 4,24:1 sobre o vidro).
+- **Card de álbum, artista e playlist:** o subtítulo vai em `--fg-4` sobre a
+  folha de vidro da grade (ver Elevation).
+- **Hero-tile da Início:** o destaque tem três caras (a faixa do player;
+  "Continuar" com a última do histórico; aleatório em card largo). O CTA
+  redondo de 26 px fica no canto superior direito (`top/right` 16 px),
+  fora do fluxo. Não existe card "Me surpreenda" (era um segundo
+  `shuffleAll` ao lado do aleatório).
+- **Station card:** a station tocando é marcada ("Tocando agora" ou
+  "Pausada", borda no acento); enquanto abre mostra "Abrindo…" e não aceita
+  clique duplo; erro de leitura vira banner.
 
 ### Inputs / Fields
 - **Style:** altura 40 px, fundo paper, borda 1 px `--line-2`, raio 10 px,
@@ -749,11 +864,14 @@ aparece no hover ou no foco de teclado.
   direita.
 - **Focus:** borda carbono 8 + `--ring-focus`.
 - **Placeholder:** carbono 6, peso 400.
-- **Slider / fader:** trilho de 3 px (progresso) ou 14x110 px (fader do EQ) em
-  `--line-2`/tint, preenchimento carbono 3 (0,3 de alpha no fader), thumb de
-  10–14 px em carbono 1 com borda de 2 px em paper e `--shadow-knob`; no
-  progresso o thumb só aparece no hover/foco e a área de clique tem 16 px.
-  Fader ativo troca para `--blue-fg`.
+- **Slider / fader:** trilho de 3 px (progresso, `.slider`) ou 14x110 px
+  (fader do EQ) em `--line-2`/tint, preenchimento carbono 3 (0,3 de alpha no
+  fader). Polegar em carbono 1 com aro de 2 px em paper e `--shadow-knob`:
+  12 px no `.slider` e no ParamRow, 14 px no fader. O polegar do fader anda
+  DENTRO do trilho (o recorte da pílula fica no `.fader__clip`, não no
+  trilho), então nas pontas (±36) encaixa no arredondado em vez de sair
+  cortado. Na barra do player, seek e volume mostram o thumb de 10 px só no
+  hover/foco, com área de clique de 16 px. Fader ativo troca para `--blue-fg`.
 - **Segmented:** trilho tint com borda `--line-2` e raio 8 px; botões
   `4px 10px`, 12/500, carbono 5; ativo = paper, carbono 1, sombra de 0,04.
   Com muitas opções, quebra linha (`--wrap`).
@@ -790,23 +908,33 @@ borda superior. Colunas `minmax(0,1fr) 1.2fr minmax(430px,1fr)`: a esquerda
 cede primeiro, com reticências. Cortes por prioridade pela largura da barra:
 < 1500 px sai o medidor (piso da direita 384), < 1300 a pílula perde o resumo
 do DSP (328), < 1100 o volume vai a 72 px (272).
-- **Esquerda** (container `pbl`): capa 44 px (raio 8), título 13,5/600, selo
-  único + artista 12 carbono 5, coração e menu. O selo só existe no rádio e
-  diz o grau ("rádio · 1ª escuta", "rádio · descoberta", "rádio"), em mono
-  11/600; álbum e fila solta não têm selo. < 340 px o selo fica com a
-  primeira palavra, < 260 sai (o motivo segue no `title` da linha).
+- **Esquerda** (container `pbl`): capa 44 px (raio 8; clicar abre o Now
+  Playing, como o bloco de texto), bloco de texto `.pb-meta` com base de
+  260 px (`flex: 0 1 260px`, cede se a coluna for menor) e logo depois dele o
+  par coração + "Mais opções" (4 px entre eles): o par não anda quando o
+  título da faixa nova é mais curto ou mais longo. Título 13,5/600; linha do
+  artista com altura fixa (a do selo), então entrar no rádio não sobe a
+  barra 1 px; artista 12 carbono 5. O selo só existe no rádio e diz o grau
+  ("rádio · 1ª escuta", "rádio · descoberta", "rádio"), em mono 11/600;
+  álbum e fila solta não têm selo. < 340 px o selo fica com a primeira
+  palavra, < 260 sai (o motivo segue no `title` da linha).
 - **Centro:** transporte (shuffle, anterior, play 36 px, próxima, repeat)
   sobre o seek numa caixa de 14 px (com ou sem perfil; trocar de faixa não
-  muda a altura), tempos em mono 11 tabular com `min-width: 7ch` (H:MM:SS).
+  muda a altura; o perfil desenha em pixel inteiro), tempos em mono 11
+  tabular com `min-width: 7ch` (H:MM:SS), cada um encostado no trilho.
   Trilho do seek sem perfil e do volume em carbono 7 (`--fg-7`), 3 px.
 - **Direita:** medidor L/R, pílula técnica "FLAC 24/96 · EQ · LIM" (mono 11,
-  borda 1 px, raio 8), fila, mudo e volume. A pílula é LEITURA, não botão:
-  sem hover nem cursor, `role="img"` com o resumo no rótulo; o ponto verde
-  não tem halo, o âmbar (lossy por dentro) tem, e faixa não medida fica com
-  ponto neutro. Letra só pelo Now Playing. O "+N" de enfileirar aparece
-  acima do botão da fila (não tapa o mudo).
-- **Medidor:** oculto sem faixa; trilho `--line-2`, clip marcado em
-  `--rose-ring`.
+  borda 1 px, raio 8, largura do próprio conteúdo: não há largura fixa),
+  fila, mudo e volume. A pílula é LEITURA, não botão: sem hover nem cursor,
+  `role="img"` com o resumo no rótulo; o ponto verde não tem halo, o âmbar
+  (lossy por dentro) tem, e faixa não medida fica com ponto neutro. Letra só
+  pelo Now Playing. O "+N" de enfileirar aparece acima do botão da fila (não
+  tapa o mudo). O volume mostra o thumb no hover/foco e aceita a roda do
+  mouse em passos de 5 %.
+- **Medidor:** dois canais de 40x3 px, oculto sem faixa guardando o lugar;
+  trilho em carbono 8 (`--fg-8`; o `--line-2` dava 1,1:1 no Really Dark),
+  VU em carbono 3, pico retido em carbono 1; no clip o trilho tinge de
+  `--rose-ring` e a marca engrossa para 3 px.
 
 O S24 tem o mini player de 56 px (capa 38 px, 12.5/500) e o Now Playing em
 folha deslizante.
@@ -814,9 +942,15 @@ folha deslizante.
 ### Gaveta da fila e menu da faixa
 A linha editável (`.qedit`) tem gutters de 24 px nos dois lados, onde ficam a
 alça de arrastar e o botão de tirar; a linha da que toca usa os mesmos gutters
-para as capas caírem na mesma coluna. O hover realça a linha inteira. O menu
-de contexto da faixa é paper com `--radius-lg` e `--shadow-hover`, navegável
-por setas; o coração ligado em `--rose-fg`.
+para as capas caírem na mesma coluna. O hover realça a linha inteira. Fila
+vazia = `EmptyState` compacto (sem moldura nem fundo). O menu de contexto da
+faixa é paper com `--radius-lg` e `--shadow-hover`, navegável por setas; o
+coração ligado em `--rose-fg`. Posição: o clique vem em px de tela e o menu
+mora dentro do `<html>` com `zoom`, então a posição é DIVIDIDA pelo zoom
+(`rootZoom`, `placeMenu` em `TrackContextMenu.tsx`); perto da borda o menu
+vira para o outro lado. Overlay novo posicionado por clique faz o mesmo. O
+diálogo Mover, se a leitura das pastas falhar, mostra o erro com [Tentar de
+novo] em vez de cair inteiro.
 
 ### Estado de tela (EmptyState)
 `components/EmptyState.tsx` (`.empty-block`, `data-tone`): três caras para
@@ -824,20 +958,26 @@ três situações. **Vazio** = moldura tracejada `--line-2`, raio 12, paper,
 ícone carbono 7, título `--fs-title-lg` 600, texto 13 carbono 5 (máx. 52ch) e
 ações. **Erro** = banner rosa (borda sólida, rosa a 10 % sobre o paper), ícone
 `--rose-fg` e saída ([Tentar de novo]); erro de leitura nunca se disfarça de
-lista vazia. **Carregando** = só o texto, sem moldura. Aparece por opacidade
-em `--dur-med`.
+lista vazia. **Carregando** = uma linha de status numa faixa de vidro (tom +
+alpha da tabela, sem moldura, padding `28px 24px`): solto sobre o fundo
+animado ele sumia na mancha clara. **Compacto** (`.empty-block--compact`,
+dentro de uma seção, como a fila vazia da gaveta) = sem moldura nem fundo,
+só texto e ação. Aparece por opacidade em `--dur-med`.
 
 ### Toast
-Canto direito, acima da barra do player (`bottom: playerbar + 14px`), z 120,
-paper com borda `--line-2`, `--radius-lg`, `--shadow-hover`; entra em
-`--dur-enter`, fica 6 s; texto `--fs-title-sm` carbono 2 e uma ação
+Canto direito, acima da barra do player (`bottom: playerbar + 14px`),
+`--z-toast`, paper com borda `--line-2`, `--radius-lg`, `--shadow-hover`;
+entra em `--dur-enter`, fica 6 s e sai por opacidade (`createPresence`); texto `--fs-title-sm` carbono 2 e uma ação
 (Desfazer, Tentar de novo) em 600, também pelo Ctrl+Z. Falha de ação usa a
 fórmula "Não consegui…" (`lib/failNotice.ts`).
 
 ### Cabeçalho de biblioteca (LibHero)
 Álbum, Artista e Playlist: capa de 176 px (140 no compacto, raio 14; redonda
-para artista), kicker em rótulo, título em Feature 28, slot `facts` com a
-escuta viva e a qualidade medida (`.lib-hero__q`) e as ações em `--btn-h-lg`.
+para artista), kicker em rótulo, título em Feature 28 que para em 3 linhas
+com reticências (o nome inteiro no `title`), slot `facts` com a escuta viva
+e a qualidade medida (`.lib-hero__q`; "Atualizando…" na linha dos números)
+e as ações em `--btn-h-lg`. Biblioteca carregando mantém cabeçalho e abas;
+índice fora mostra erro, não "vazio".
 
 ### Campos e controles novos
 - **FilterField:** filtro de grade (Álbuns, Artistas) com a pele do filtro da
@@ -852,7 +992,31 @@ escuta viva e a qualidade medida (`.lib-hero__q`) e as ações em `--btn-h-lg`.
 ### Tidal (Crate)
 Prévia de álbum, playlist e rádio com cartaz de 120 px (`--radius-xl`) e
 título em `--fs-lead`; artista com foto; seleção em massa por arrastar nas
-caixas ou Shift+clique.
+caixas ou Shift+clique. A caixa de marcar da prévia é desenhada
+(`appearance: none`, 16 px, borda 1,5 px `--fg-6`, marcada em `--blue-ring`
+com o visto em `--on-primary`), não a nativa branca do GTK. A lista de
+resultados da Tidal tem colunas fixas.
+
+### Crate (lista e fila)
+Linha do Crate com coluna de ações de 160 px no fim do grid (nada cobre
+duração nem destino, nos três cortes do container `crate`); cartão do
+SoundCloud e painel de fontes alinhados à lista; progresso linear com largura
+reservada. "baixando", "em uso" e "fila N" em tinta neutra; âmbar só para
+"travou" e "pede ação". Fila com erro de leitura diz "Não consegui ler a fila
+de downloads." com [Tentar de novo], nunca "Fila vazia".
+
+### Card de letra (Now Playing)
+Flutuante e arrastável, vidro fumê (`--lyrics-smoke-rgb` com o alpha do knob,
+`backdrop-filter` próprio, suspenso durante arrasto e redimensionamento),
+`--shadow-float` e um fio interno de 1 px na tinta do texto a 8 % no lugar da
+borda. O cabeçalho não tem faixa própria; a letra esmaece 18 px em cima e a
+partir de 78 % embaixo (máscara do `.np__lyrics-viewport`; os mesmos números
+de `RAIL_FADE_*` no `NowPlaying.tsx`: mudou um, muda o outro), então a linha
+que sobe some em vez de ser cortada ao meio. A linha ativa assenta no meio da
+faixa legível e tem a largura reservada por uma cópia invisível em 600 (o
+peso maior não reflui o parágrafo). Alça de redimensionar em L de 8 px no
+canto (área de 22 px), acesa só no hover. Letra sem tempo rola com a barra na
+tinta do vidro.
 
 ### Tweaks (painel de customização)
 Flutuante, 280 px, fixo a 16 px da borda direita e acima da barra do player,
@@ -884,6 +1048,19 @@ sobre o canvas. Critério de aceite: 60 fps
 medidos no app a 1857x1048, média ≥ 58 e no máximo 2 % dos quadros acima de
 20 ms.
 
+Brilho: toda cena cabe no orçamento da Regra do Piso (área <= 0,22, média do
+quadro <= 0,14) com qualquer capa. As cenas de mancha têm brilho FIXO em L do
+OKLab e a capa só escolhe matiz e croma: Tinta com seis degraus até L 0,55
+(`PAINT_L`), Riso com mancha em L 0,47 e miolo em L 0,59 impresso por cima
+(`RISO_L_MANCHA`/`RISO_L_MIOLO`). A Riso é soma pura de metaballs, sem corte
+nem costura: o que impede o pedaço recém-solto de recolar é a dinâmica (teto
+de escala por mancha em `scenes/risoSkin.ts`), nunca uma operação no campo,
+que desenha aresta reta dentro da mancha. A Mandala dá a volta no próprio
+período de zoom e giro (depois de horas os anéis de 1 px tremiam por perda de
+precisão). Ruído e grão por hash SEM seno quando a entrada é a coordenada do
+pixel: o hash de seno com `gl_FragCoord` perde precisão em float de 32 bits e
+vira listra diagonal na GPU da cmr-auto.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -901,15 +1078,20 @@ medidos no app a 1857x1048, média ≥ 58 e no máximo 2 % dos quadros acima de
   falha de ação com `failNotice` ("Não consegui…" + [Tentar de novo]).
 - **Do** diferenciar hover de ligado (`aria-pressed` em `--blue-fg`).
 - **Do** `prefers-reduced-motion`: versão calma, não tela morta. O bloco único
-  no fim do CSS desliga rota, pulsos, VU e escalonamento; gaveta, paleta,
+  no fim do CSS (não resta `@media (prefers-reduced-motion: reduce)` local) desliga rota, pulsos, VU e escalonamento; gaveta, paleta,
   Tweaks, card de letra e troca de faixa ficam só com opacidade (nada
   desliza); crossfade da capa, estados e linha atual seguem, porque são só
   opacidade e cor. O fundo anda a 1/4 da velocidade sem kick (`bgCalm` em
   `store/tweaks.ts`).
 - **Do** medir contraste no pior ponto da captura real (capa e fundo animado),
   porque o detector só mede sobre fundo sólido.
-- **Do** verificar a mudança visual na captura do app real
-  (`scripts/impeccable/app_eval.sh capture`), não só no código.
+- **Do** conferir toda mudança visual no ui-lab ANTES do release
+  (`python3 scripts/ui-lab/capture.py --build --shots <cenas>`; WebKitGTK da
+  VM, fixtures, sem autorização). Polir só pelo código produz defeito: na leva
+  de 08/12 a conferência derrubou metade das mudanças da primeira fase.
+- **Do** conferir no app real DEPOIS do release, pela ponte
+  (`scripts/impeccable/app_eval.sh capture`), com autorização do CEO: fps,
+  GPU da cmr-auto e foco de teclado só se veem lá.
 
 ### Don't:
 - **Don't** declarar `transition` de custom property no `:root` nem animar
@@ -924,6 +1106,13 @@ medidos no app a 1857x1048, média ≥ 58 e no máximo 2 % dos quadros acima de
 - **Don't** usar sombra para elevar superfície em repouso, nem
   `backdrop-filter` ou `filter` em tela cheia sobre o canvas animado (o
   filter do ambient custava 13 fps na Home; no WebGL ele é passe do motor).
+- **Don't** pôr `filter` (blur ou outro) em pseudo-elemento por card ou por
+  linha: uma camada de composição por card e quadrado preto no WebKitGTK 2.52.
+- **Don't** deixar texto solto sobre o fundo animado: vidro ou zona de leitura.
+- **Don't** usar hash de seno alimentado com a coordenada do pixel
+  (`gl_FragCoord`) em shader: vira listra diagonal na GPU real.
+- **Don't** usar `scrollbar-gutter` para reservar a barra: o WebKitGTK 2.52
+  ignora; `overflow-y: scroll`.
 - **Don't** "corrigir" o canvas do WebGL para quase-preto: é #000 por decisão.
 - **Don't** empilhar mais de 3 tamanhos e 2 pesos numa tela, nem usar
   sobretítulo espaçado além do eyebrow, mono decorativo em dado que não muda,
