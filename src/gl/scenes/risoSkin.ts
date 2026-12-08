@@ -1,25 +1,37 @@
 /* ============================================================
-   scenes/risoSkin.ts — a "pele" da Riso (pedido do CEO, 31/10/2026).
+   scenes/risoSkin.ts — a "pele" da Riso (pedido do CEO, 31/10/2026;
+   refeita em 08/12/2026).
 
-   Tocando, a Riso condensava num blob grande: o grave infla as cinco
-   manchas (uScale) e recola na hora o pedaço que acabou de se soltar.
-   Medido no replay real (fft-real-2609, ajustes do CEO): 35% das
-   separações voltavam a fundir em até 2 s; parado, 0%.
+   O problema (31/10): tocando, a Riso condensava num blob grande. O
+   grave infla as cinco manchas e recolava na hora o pedaço que acabou
+   de se soltar. Medido no replay real (fft-real-2609, ajustes do CEO):
+   35 % das separações voltavam a fundir em até 2 s; parado, 0 %. Ou
+   seja: quem recola é a inflação, não o movimento.
 
-   A pele: quando duas manchas deixam de estar no mesmo pedaço, o par
-   ganha uma pele que dura alguns segundos. Enquanto ela existe, o campo
-   do par deixa de somar (sem a ponte de fusão): as duas manchas se
-   encostam como dois círculos, e o shader risca uma costura fina onde
-   elas se tocam. A pele some devagar e a fusão volta, para não perder o
-   lava lamp.
+   A pele de 31/10 morava no CAMPO: tirava do par a ponte de fusão com
+   min·(min/max)² e riscava uma costura onde as duas manchas pesavam
+   igual. Isso troca de ramo no lugar geométrico de pesos iguais, que é
+   quase uma reta: o campo ganhava um vale em V (derivada quebrada) e o
+   contorno da tinta e do miolo corria paralelo a ele. Resultado no app
+   (print do CEO, 08/12): arestas e fendas retas dentro das manchas, e a
+   costura como linha reta ou círculo atravessando o miolo.
 
-   Tudo aqui é puro (sem GL): os centros são analíticos, então a CPU sabe
-   o campo inteiro e decide a pele por par; o shader só a recebe.
+   A pele agora mora na DINÂMICA: o campo desenhado volta a ser a soma
+   pura de metaballs (suave em todo lugar), e o que segura o pedaço
+   recém-solto é a escala. Cada mancha tem um teto próprio: quando ela
+   sai do pedaço em que estava, o teto nasce na escala que ela tem
+   naquele quadro (sem salto) e desce até o repouso em SKIN_ATTACK s;
+   fica até SKIN_HOLD s e solta devagar até SKIN_LIFE s, quando ela
+   volta a seguir o grave. Sem inflar, só o movimento lento dos
+   centros junta as duas de novo, como parado.
+
+   Tudo aqui é puro (sem GL): os centros são analíticos, então a CPU
+   sabe o campo inteiro e acha os pedaços; o shader só recebe centros e
+   raios.
    ============================================================ */
 
-/** Número de manchas e de pares (5 escolhe 2). */
+/** Número de manchas. */
 export const RISO_N = 5;
-export const RISO_PAIRS = 10;
 
 /** Velocidade das manchas no relógio virtual (t = clock * FLUXO). */
 export const RISO_FLUXO = 0.35;
@@ -27,89 +39,48 @@ export const RISO_FLUXO = 0.35;
     2 % a mais do campo. O shader e a grade da CPU usam o mesmo valor. */
 export const RISO_ZOOM = 1.02;
 
-/** A pele sobe de 0 a cheia neste tempo (s): ligar de uma vez tira num
-    quadro a soma que o vizinho fazia, e as duas manchas encolhem num
-    salto. Subindo, elas se arredondam. */
+/** O teto desce da escala da separação até o repouso neste tempo (s), em
+    curva S: cortar de uma vez encolheria a mancha num salto. */
 export const SKIN_ATTACK = 2;
-/** Pele cheia até este tempo depois da separação (s, tempo real)... */
+/** Teto valendo até este tempo depois da separação (s, tempo real)... */
 export const SKIN_HOLD = 6;
-/** ...e some até aqui (s). Real, não virtual: o que recola é o grave. */
+/** ...e solto até aqui (s). Real, não virtual: o que recola é o grave. */
 export const SKIN_LIFE = 12;
 /** Grade da CPU que acha os pedaços: células no lado MAIOR da tela (o
     outro segue o aspecto, paisagem ou retrato). ~0,03 da altura por célula
     em paisagem: pega pescoço de 2 % da tela. */
 export const GRID_W = 64;
-/** A cena acha os pedaços a ~20 quadros/s (0,15 ms em média no JSC,
-    0,44 ms por passo), não a cada quadro: o grave muda a escala devagar. */
+/** A cena acha os pedaços a ~20 quadros/s (0,15 ms em média no JSC), não
+    a cada quadro: o grave muda a escala devagar. O teto anda todo quadro. */
 export const SKIN_STEP_S = 0.05;
-/** Abaixo disto a pele já não separa duas células vizinhas: o par volta a
-    contar como um pedaço só (a costura mal se vê). */
-export const SEAM_CUT = 0.5;
-
-/** Índice do par (i < j) no vetor de 10. */
-export function pairIndex(i: number, j: number): number {
-  if (i > j) [i, j] = [j, i];
-  // 0-1 0, 0-2 1, 0-3 2, 0-4 3, 1-2 4, 1-3 5, 1-4 6, 2-3 7, 2-4 8, 3-4 9
-  return i * RISO_N - (i * (i + 1)) / 2 + (j - i - 1);
-}
 
 /**
  * Centros e raios das 5 manchas (x, y, r) em `out` (15 floats), nas
- * coordenadas do shader: y em -0,5..0,5, x em -asp/2..asp/2.
+ * coordenadas do shader: y em -0,5..0,5, x em -asp/2..asp/2. `esc` é a
+ * escala de cada mancha (vetor de 5) ou uma só para todas.
  */
-export function risoBalls(t: number, asp: number, esc: number, out: Float32Array): Float32Array {
+export function risoBalls(t: number, asp: number, esc: number | ArrayLike<number>, out: Float32Array): Float32Array {
   for (let i = 0; i < RISO_N; i++) {
+    const e = typeof esc === "number" ? esc : esc[i];
     out[3 * i] = Math.sin(t * (0.31 + 0.07 * i) + i * 2.1) * 0.4 * asp;
     out[3 * i + 1] = Math.cos(t * (0.23 + 0.05 * i) + i * 1.3) * 0.26;
-    out[3 * i + 2] = (0.17 + 0.05 * (i % 3)) * esc;
+    out[3 * i + 2] = (0.17 + 0.05 * (i % 3)) * e;
   }
   return out;
 }
 
-/** Contribuição de cada mancha num ponto, em `f` (5). */
-export function ballFields(balls: Float32Array, x: number, y: number, f: Float64Array): void {
+/** Campo das manchas num ponto (a mesma soma do shader). */
+export function risoField(balls: Float32Array, x: number, y: number): number {
+  let f = 0;
   for (let i = 0; i < RISO_N; i++) {
     const dx = x - balls[3 * i], dy = y - balls[3 * i + 1], r = balls[3 * i + 2];
-    f[i] = (r * r) / Math.max(dx * dx + dy * dy, 1e-4);
+    f += (r * r) / Math.max(dx * dx + dy * dy, 1e-4);
   }
+  return f;
 }
 
-/**
- * O que a pele cheia tira do par num ponto: min·(min/max)². Onde as duas
- * manchas pesam igual (o pescoço) tira o vizinho inteiro, e ali o par vira
- * a união de dois círculos, sem ponte; onde uma domina, quase nada. Tirar
- * min puro (sem o fator) cortava a soma do vizinho na mancha inteira, e as
- * duas encolhiam num salto ao se separar (replay, 31/10: até 3 pontos da
- * tela em 50 ms parado, contra 0,4 sem pele).
- */
-export function skinCut(a: number, b: number): number {
-  const lo = Math.min(a, b), hi = Math.max(a, b);
-  if (!(hi > 0)) return 0;
-  const r = lo / hi;
-  return lo * r * r;
-}
-
-/**
- * Campo com pele (a mesma conta do shader): a soma de sempre menos, para
- * cada par com pele s, s·skinCut(f_i, f_j); nunca abaixo da maior mancha.
- */
-export function skinnedField(f: ArrayLike<number>, skin: ArrayLike<number>): number {
-  let sum = 0, mx = 0;
-  for (let i = 0; i < RISO_N; i++) {
-    sum += f[i];
-    if (f[i] > mx) mx = f[i];
-  }
-  let k = 0;
-  for (let i = 0; i < RISO_N; i++)
-    for (let j = i + 1; j < RISO_N; j++, k++) {
-      if (!(skin[k] > 0)) continue;
-      sum -= skin[k] * skinCut(f[i], f[j]);
-    }
-  return Math.max(sum, mx);
-}
-
-/** Teto da pele pela idade (s desde a separação): 1 até SKIN_HOLD, some
-    em S até SKIN_LIFE. A subida (SKIN_ATTACK) é aplicada no passo. */
+/** Quanto o teto vale pela idade (s desde a separação): 1 até SKIN_HOLD,
+    some em S até SKIN_LIFE. */
 export function skinOfAge(age: number, hold = SKIN_HOLD, life = SKIN_LIFE): number {
   if (!(age < life)) return 0;
   if (age <= hold) return 1;
@@ -117,20 +88,45 @@ export function skinOfAge(age: number, hold = SKIN_HOLD, life = SKIN_LIFE): numb
   return 1 - x * x * (3 - 2 * x);
 }
 
+/** (1 + u)·e^(-u) cai a 2 % em u = 5,7: o teto chega ao fundo em
+    SKIN_ATTACK s. */
+const SKIN_TAU = SKIN_ATTACK / 5.7;
+
+/**
+ * O teto pela idade (s desde a separação), partindo da escala que a
+ * mancha tinha ao se separar (`base`). Desce como mola criticamente
+ * amortecida, (1 + u)·e^(-u): velocidade zero no instante da separação
+ * (a mancha não muda de ritmo num quadro) e a maior parte da descida no
+ * primeiro meio segundo, que é quando o pescoço recém-rompido recolaria.
+ * Uma curva S de 2 s deixava 0,25 refusão/min no replay; esta, 0.
+ *
+ * O fundo fica abaixo do repouso na mesma medida da inflação da
+ * separação, 1 − (base − 1): o pedaço que se soltou recua um pouco antes
+ * de voltar a seguir o grave. Parado (base 1) o fundo é o repouso, e a
+ * cena fica idêntica à sem pele.
+ */
+export function skinCeiling(base: number, age: number): number {
+  const rest = 1 - (base - 1);
+  const u = age > 0 ? age / SKIN_TAU : 0;
+  return rest + (base - rest) * (1 + u) * Math.exp(-u);
+}
+
 export interface RisoSkin {
-  /** Idade da pele de cada par (s); Infinity = sem pele. */
+  /** Idade da pele de cada mancha (s desde a última separação);
+      Infinity = sem pele. */
   age: Float64Array;
-  /** Pedaço de cada mancha no quadro anterior (-1 = ainda sem quadro). */
+  /** Escala que a mancha tinha ao se separar (ponto de partida do teto). */
+  base: Float64Array;
+  /** Teto atual de cada mancha (só desce enquanto a pele vale). */
+  cap: Float64Array;
+  /** Escala aplicada a cada mancha no último quadro (o que vai para os raios). */
+  scale: Float64Array;
+  /** Pedaço de cada mancha no último passo (-1 = ainda sem passo). */
   comp: Int32Array;
-  /** Força atual da pele por par, 0..1 (o que vai para o shader). */
-  skin: Float32Array;
-  /** Rascunho da grade (tinta, mancha dominante, rótulo, pilha) e dos
-      campos e pedaços do passo. */
+  /** Rascunho da grade (tinta, rótulo, pilha) e dos pedaços do passo. */
   ink: Uint8Array;
-  dom: Int8Array;
   lab: Int32Array;
   stack: Int32Array;
-  f: Float64Array;
   compNow: Int32Array;
 }
 
@@ -138,41 +134,53 @@ const MAX_CELLS = GRID_W * GRID_W;
 
 export function createRisoSkin(): RisoSkin {
   return {
-    age: new Float64Array(RISO_PAIRS).fill(Infinity),
+    age: new Float64Array(RISO_N).fill(Infinity),
+    base: new Float64Array(RISO_N).fill(1),
+    cap: new Float64Array(RISO_N).fill(Infinity),
+    scale: new Float64Array(RISO_N).fill(1),
     comp: new Int32Array(RISO_N).fill(-1),
-    skin: new Float32Array(RISO_PAIRS),
     ink: new Uint8Array(MAX_CELLS),
-    dom: new Int8Array(MAX_CELLS),
     lab: new Int32Array(MAX_CELLS),
     stack: new Int32Array(MAX_CELLS),
-    f: new Float64Array(RISO_N),
     compNow: new Int32Array(RISO_N),
   };
 }
 
 /**
- * Rotula os pedaços de tinta numa grade, como o shader desenha: célula
- * com tinta = campo com pele acima de 1; duas vizinhas de manchas
- * dominantes diferentes não se ligam se a pele do par passa de SEAM_CUT
- * (é a costura). Grava em `out` o rótulo do pedaço de cada mancha (o da
- * célula do seu centro). Devolve quantos pedaços há. Não aloca.
+ * Um quadro: envelhece a pele e grava em `st.scale` a escala de cada
+ * mancha para a escala do grave `global`. Com pele, a mancha fica no
+ * menor entre o grave e o teto, misturado pela força da pele: tudo
+ * contínuo no tempo, nada salta. `dt` em segundos reais. Não aloca.
  */
-export function labelPieces(
-  st: RisoSkin, balls: Float32Array, asp: number, skin: ArrayLike<number>, out: Int32Array,
-): number {
+export function ageRisoSkin(st: RisoSkin, global: number, dt: number, hold = SKIN_HOLD, life = SKIN_LIFE): void {
+  for (let i = 0; i < RISO_N; i++) {
+    st.age[i] += dt;
+    const w = skinOfAge(st.age[i], hold, life);
+    if (w <= 0) {
+      st.scale[i] = global;
+      continue;
+    }
+    // Catraca: o teto só desce (segue a curva e o próprio grave). Se o
+    // grave cai depois da separação e volta, a mancha não reinfla.
+    st.cap[i] = Math.min(st.cap[i], skinCeiling(st.base[i], st.age[i]), global);
+    st.scale[i] = global - w * Math.max(0, global - st.cap[i]);
+  }
+}
+
+/**
+ * Rotula os pedaços de tinta numa grade, como o shader desenha (célula
+ * com tinta = campo acima de 1) e grava em `out` o rótulo do pedaço de
+ * cada mancha (o da célula do seu centro; 0 = centro sem tinta). Devolve
+ * quantos pedaços há. Não aloca.
+ */
+export function labelPieces(st: RisoSkin, balls: Float32Array, asp: number, out: Int32Array): number {
   const gw = asp >= 1 ? GRID_W : Math.max(1, Math.round(GRID_W * asp));
   const gh = asp >= 1 ? Math.max(1, Math.round(GRID_W / asp)) : GRID_W;
   const n = gw * gh;
-  const { ink, dom, lab, stack, f: fTmp } = st;
+  const { ink, lab, stack } = st;
   for (let j = 0; j < gh; j++)
-    for (let i = 0; i < gw; i++) {
-      const c = j * gw + i;
-      ballFields(balls, ((i + 0.5) / gw - 0.5) * asp * RISO_ZOOM, ((j + 0.5) / gh - 0.5) * RISO_ZOOM, fTmp);
-      ink[c] = skinnedField(fTmp, skin) > 1 ? 1 : 0;
-      let a = 0;
-      for (let q = 1; q < RISO_N; q++) if (fTmp[q] > fTmp[a]) a = q;
-      dom[c] = a;
-    }
+    for (let i = 0; i < gw; i++)
+      ink[j * gw + i] = risoField(balls, ((i + 0.5) / gw - 0.5) * asp * RISO_ZOOM, ((j + 0.5) / gh - 0.5) * RISO_ZOOM) > 1 ? 1 : 0;
   lab.fill(0, 0, n);
   let pieces = 0;
   for (let c0 = 0; c0 < n; c0++) {
@@ -190,7 +198,6 @@ export function labelPieces(
         else if (d === 2) { q = c + gw; if (q >= n) continue; }
         else { q = c - gw; if (q < 0) continue; }
         if (!ink[q] || lab[q]) continue;
-        if (dom[q] !== dom[c] && skin[pairIndex(dom[q], dom[c])] > SEAM_CUT) continue;
         lab[q] = pieces;
         stack[sp++] = q;
       }
@@ -205,29 +212,22 @@ export function labelPieces(
 }
 
 /**
- * Um quadro: envelhece as peles, acha os pedaços (com a pele como está
- * desenhada) e liga a pele dos pares que estavam no mesmo pedaço e
- * deixaram de estar. `dt` em segundos reais. Não aloca.
- *
- * A histerese vem da própria pele: o pescoço que acabou de se romper não
- * se refaz enquanto ela dura, então um pescoço no limiar não pisca.
+ * Acha os pedaços (com os raios como estão desenhados) e dá pele às
+ * manchas que estavam no mesmo pedaço de outra e deixaram de estar: as
+ * DUAS pontas do par, porque o grave inflando qualquer uma delas recola.
+ * O teto nasce na escala atual da mancha. Não aloca.
  */
-export function stepRisoSkin(
-  st: RisoSkin, balls: Float32Array, asp: number, dt: number, hold = SKIN_HOLD, life = SKIN_LIFE,
-): void {
-  for (let k = 0; k < RISO_PAIRS; k++) {
-    st.age[k] += dt;
-    const cap = skinOfAge(st.age[k], hold, life);
-    st.skin[k] = st.age[k] < hold ? Math.min(cap, st.skin[k] + dt / SKIN_ATTACK) : Math.min(cap, st.skin[k]);
-  }
-  const compNow = st.compNow;
-  labelPieces(st, balls, asp, st.skin, compNow);
-  let k = 0;
+export function findRisoSplits(st: RisoSkin, balls: Float32Array, asp: number): void {
+  const now = st.compNow;
+  labelPieces(st, balls, asp, now);
   for (let i = 0; i < RISO_N; i++)
-    for (let j = i + 1; j < RISO_N; j++, k++) {
+    for (let j = i + 1; j < RISO_N; j++) {
       const was = st.comp[i] > 0 && st.comp[i] === st.comp[j];
-      // nova separação: a idade zera e a pele sobe a partir de onde estava
-      if (was && compNow[i] !== compNow[j]) st.age[k] = 0;
+      if (!was || now[i] === now[j]) continue;
+      st.base[i] = st.cap[i] = st.scale[i];
+      st.age[i] = 0;
+      st.base[j] = st.cap[j] = st.scale[j];
+      st.age[j] = 0;
     }
-  st.comp.set(compNow);
+  st.comp.set(now);
 }
