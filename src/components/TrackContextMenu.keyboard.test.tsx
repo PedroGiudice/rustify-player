@@ -10,7 +10,7 @@ vi.mock("../tauri", () => ({
 }));
 vi.mock("./PlayerBar", () => ({ playTrack: vi.fn() }));
 
-import { TrackContextMenu } from "./TrackContextMenu";
+import { TrackContextMenu, placeMenu } from "./TrackContextMenu";
 import { closeTrackMenu, fromKeyboard, openTrackMenu, trackMenu } from "../store/contextMenu";
 import type { Track } from "../tauri";
 
@@ -111,5 +111,21 @@ describe("menu de contexto pelo teclado (A35)", () => {
     expect(fromKeyboard(ev)).toBe(false);
     expect(fromKeyboard(new MouseEvent("contextmenu", { detail: 0 }))).toBe(true);
     expect(fromKeyboard(new MouseEvent("click", { detail: 1 }))).toBe(false);
+  });
+});
+
+describe("placeMenu (borda da janela)", () => {
+  it("cabe: abre no ponto do clique", () => {
+    expect(placeMenu({ x: 100, y: 100, anchor: null }, 200, 300, 1600, 1000)).toEqual({ x: 100, y: 100 });
+  });
+  it("pelo ponteiro, sem espaço embaixo nem à direita, vira para cima e para a esquerda do ponto", () => {
+    expect(placeMenu({ x: 1500, y: 980, anchor: null }, 200, 300, 1600, 1000)).toEqual({ x: 1300, y: 680 });
+  });
+  it("pelo teclado, sobe acima do gatilho e encosta na borda direita", () => {
+    const anchor = { left: 1500, top: 950, bottom: 978 };
+    expect(placeMenu({ x: 1500, y: 982, anchor }, 200, 300, 1600, 1000)).toEqual({ x: 1392, y: 646 });
+  });
+  it("nem o outro lado cabe: encosta na borda", () => {
+    expect(placeMenu({ x: 10, y: 200, anchor: null }, 200, 900, 1600, 1000)).toEqual({ x: 10, y: 92 });
   });
 });

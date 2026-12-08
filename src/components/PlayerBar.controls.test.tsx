@@ -37,7 +37,7 @@ vi.mock("../tauri", async (importOriginal) => {
   };
 });
 
-import { PlayerBar } from "./PlayerBar";
+import { PlayerBar, wheelSteps } from "./PlayerBar";
 import { player, setPlayer, setQueue } from "../store/player";
 import { libToggleLike, playerSeek, setVolume } from "../tauri";
 import { trackMenu, closeTrackMenu } from "../store/contextMenu";
@@ -145,10 +145,23 @@ describe("volume como slider (shell-2, ds-2)", () => {
     expect(vol.getAttribute("aria-valuetext")).toBe("70%");
   });
 
-  it("mudo aparece como 0 e 'muted'", () => {
+  it("mudo aparece como 0 e 'silenciado'", () => {
     const vol = mountVol(0.7, true);
     expect(vol.getAttribute("aria-valuenow")).toBe("0");
-    expect(vol.getAttribute("aria-valuetext")).toBe("muted");
+    expect(vol.getAttribute("aria-valuetext")).toBe("silenciado");
+  });
+
+  it("roda do mouse: um dente sobe ou desce um passo de 5 (leva de 08/12)", () => {
+    const vol = mountVol(0.5);
+    fireEvent.wheel(vol, { deltaY: -50, deltaMode: 0 });
+    expect(player.volume).toBeCloseTo(0.55);
+    fireEvent.wheel(vol, { deltaY: 100, deltaMode: 0 });
+    expect(player.volume).toBeCloseTo(0.45);
+    // Trackpad: deltas pequenos acumulam até um dente.
+    fireEvent.wheel(vol, { deltaY: -20, deltaMode: 0 });
+    expect(player.volume).toBeCloseTo(0.45);
+    fireEvent.wheel(vol, { deltaY: -30, deltaMode: 0 });
+    expect(player.volume).toBeCloseTo(0.5);
   });
 
   it("setas mudam 5 pontos pelo changeVolume (persiste e chega ao engine)", () => {
@@ -235,5 +248,14 @@ describe("curtir pulsa uma vez (B9)", () => {
     setPlayer({ isLiked: true });
     const { container } = render(() => <PlayerBar />);
     expect(container.querySelector("#pb-like")!.classList.contains("pb-like--pulse")).toBe(false);
+  });
+});
+
+describe("wheelSteps (roda do mouse no volume)", () => {
+  it("linhas e páginas viram pixels; o resto fica guardado", () => {
+    expect(wheelSteps(0, -3, 1)).toEqual({ steps: 2, rest: -20 });
+    expect(wheelSteps(0, 1, 2)).toEqual({ steps: -8, rest: 0 });
+    expect(wheelSteps(-20, -30, 0)).toEqual({ steps: 1, rest: 0 });
+    expect(wheelSteps(0, 49, 0).steps === 0).toBe(true);
   });
 });

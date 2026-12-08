@@ -20,6 +20,7 @@
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import { Icon, ICONS } from "./Icon";
 import { TrackRowList } from "./TrackRowList";
+import { EmptyState } from "./EmptyState";
 import type { Track } from "../tauri";
 import {
   player, moveUpcomingTrack, removeUpcomingTrack, restoreUpcoming, clearUpcoming, restoreCleared,
@@ -33,6 +34,7 @@ import { pushEscLayer } from "../lib/escLayers";
 import { rememberFocus, trapTab, type FocusReturn } from "../lib/focusReturn";
 import { showToast } from "../store/toast";
 import { autoplayReasonText } from "../lib/radioWhy";
+import { truncTipEvent } from "../lib/truncTip";
 
 export const QUEUE_EVENT = "rustify:open-queue";
 
@@ -349,7 +351,7 @@ export function QueueDrawer() {
                     <div class="qedit__track">
                       <TrackRowList track={t()} onClick={openNowPlaying} size="compact" />
                       <Show when={radioReason(t(), player.queue)}>
-                        {(why) => <p class="qedit__why">{why()}</p>}
+                        {(why) => <p class="qedit__why" data-trunc onPointerEnter={truncTipEvent}>{why()}</p>}
                       </Show>
                     </div>
                   </div>
@@ -385,7 +387,7 @@ export function QueueDrawer() {
                       <div class="qedit__track">
                         <TrackRowList track={track} onClick={() => playQueueUpcoming(track)} size="compact" />
                         <Show when={radioReason(track, player.queue)}>
-                          {(why) => <p class="qedit__why">{why()}</p>}
+                          {(why) => <p class="qedit__why" data-trunc onPointerEnter={truncTipEvent}>{why()}</p>}
                         </Show>
                       </div>
                       <button
@@ -410,10 +412,7 @@ export function QueueDrawer() {
             </Show>
 
             <Show when={upcoming().length === 0 && !player.currentTrack}>
-              <div class="empty-state">
-                <p class="empty-state__title">Fila vazia</p>
-                <p class="empty-state__hint">Toque algo para começar.</p>
-              </div>
+              <EmptyState compact icon={ICONS.queue} title="Fila vazia" text="Toque uma faixa para começar." />
             </Show>
           </div>
         </Show>

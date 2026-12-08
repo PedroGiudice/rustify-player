@@ -1720,8 +1720,16 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
   .pb-src { display: none; }
 }
 .pb-cover { width: 44px; height: 44px; flex: none; cursor: pointer; border-radius: var(--radius-md); overflow: hidden; }
-.pb-meta { min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
-.pb-title { font-size: var(--fs-title); font-weight: 600; color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+/* A linha inteira (título e artista) abre o Now Playing, então o cursor é
+   do bloco, não só do título. O bloco tem a largura do texto; o coração
+   (margin-left: auto) fica preso na ponta da coluna e não anda quando o
+   título da faixa nova é mais curto ou mais longo. */
+.pb-meta { min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; cursor: pointer; }
+.pb-left > .pb-like { margin-left: auto; }
+/* Curtir e Mais opções são um par: 4 px entre eles, como no transporte (o
+   gap de 12 da coluna os separava como se fossem grupos diferentes). */
+.pb-left > .pb-like + .pb-icon-btn { margin-left: -8px; }
+.pb-title { font-size: var(--fs-title); font-weight: 600; color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pb-title:hover { text-decoration: underline; text-decoration-color: var(--fg-7); text-underline-offset: 3px; }
 /* Selos não encolhem; quem cede é o texto do artista, com reticências (A2). */
 .pb-artist { display: flex; align-items: center; min-width: 0; font-size: var(--fs-small); color: var(--fg-5); white-space: nowrap; }
@@ -1741,8 +1749,11 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
   border: 1px solid var(--line-2);
   border-radius: var(--radius-xs);
   padding: 0 4px;
-  margin-right: 7px;
-  line-height: 1.3;
+  margin-right: 6px;
+  /* Selo com a borda cabe na linha do artista (12 x 1,25): com 1,3 ele dava
+     16,3 px contra 15, e a barra subia 1 px ao entrar numa station ou no
+     rádio e descia ao voltar para o álbum. */
+  line-height: calc(var(--fs-small) * 1.25 - 2px);
 }
 /* Selo de primeira escuta: aparece por opacidade junto com a faixa. */
 .pb-src--first { animation: state-in var(--dur-med) var(--ease-out); }
@@ -1870,7 +1881,11 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
 /* 7ch em mono = H:MM:SS (fmtDur): a coluna não cresce depois de 59:59 e o
    trilho não encolhe no meio da faixa (A13). */
 .pb-seek { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+/* Cada tempo encosta no trilho (o decorrido à direita, o total à esquerda):
+   centrado nos 7ch, "3:45" ficava a 1,5ch do trilho e parecia solto. */
 .pb-time { min-width: 7ch; font-family: var(--font-mono); font-size: var(--fs-label); color: var(--fg-5); font-variant-numeric: tabular-nums; text-align: center; }
+.pb-time--cur { text-align: right; }
+.pb-time--total { text-align: left; }
 
 /* Trilho do volume (e do seek sem perfil): carbono 7, o mesmo "resto" do
    contorno do seek. O line-2 ficava a 1,19:1 e o trilho sumia (A1). */
@@ -1947,6 +1962,10 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
   color: var(--fg-4);
 }
 .pb-tech__sep { color: var(--fg-7); }
+/* "FLAC 16/44", "FLAC 24/96" e "CD em 24/96" ocupam a mesma largura: a
+   pílula não muda de tamanho entre faixas comuns e o medidor ao lado não
+   anda. Só o "Lossy 16,1 kHz" (aviso) alarga. */
+.pb-tech__q { min-width: 11ch; text-align: center; }
 /* Verde sem halo: "tudo certo" não compete com o âmbar. Só o aviso brilha. */
 .pb-tech__dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green-ring); }
 /* Faixa lossy por dentro (corte espectral medido): o ponto do caminho do sinal vira aviso. */
@@ -2099,9 +2118,11 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
 }
 .queue-drawer:focus-visible { outline: none; }
 
+/* O fechar centra no bloco título + resumo. Em baseline ele se alinhava pela
+   base do ícone e subia acima do título. */
 .queue-drawer__head {
   padding: 18px; border-bottom: 1px solid var(--line-2);
-  display: flex; align-items: baseline; justify-content: space-between;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 .queue-drawer__title { font-size: var(--fs-subhead); font-weight: 600; letter-spacing: -0.01em; margin: 0; color: var(--fg-1); }
 .queue-drawer__close {
@@ -2117,6 +2138,8 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
 .queue-drawer__meta { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); color: var(--fg-5); }
 
 .queue-drawer__body { overflow-y: auto; padding: 6px 8px 16px; }
+/* Fila vazia (EmptyState): respira como as linhas, alinhada ao fechar. */
+.queue-drawer__body > .empty-block { margin: 12px 10px 0; }
 /* Rótulos e nota alinham com a capa das linhas: gutter da alça (24) +
    padding da .qrow (10). */
 .queue-drawer__section-label {
@@ -4679,9 +4702,16 @@ html[data-density="compact"] .lib-hero__cover { width: 140px; height: 140px; }
   background: var(--bg-soft); color: var(--fg-1);
   outline: var(--focus-outline); outline-offset: -2px;
 }
+/* O ícone é secundário ao verbo: carbono 5 em repouso, acende com o item. */
+.track-ctx-menu__item > iconify-icon,
+.track-ctx-menu__icon { color: var(--fg-5); }
+.track-ctx-menu__item:hover > iconify-icon,
+.track-ctx-menu__item:focus-visible > iconify-icon,
+.track-ctx-menu__item:hover .track-ctx-menu__icon,
+.track-ctx-menu__item:focus-visible .track-ctx-menu__icon { color: var(--fg-1); }
 .track-ctx-menu__icon { display: inline-grid; place-items: center; }
 /* Curtida: o coração cheio no tom de "curtido", não em carbono. */
-.track-ctx-menu__icon[data-liked="true"] { color: var(--rose-fg); }
+.track-ctx-menu .track-ctx-menu__icon[data-liked="true"] { color: var(--rose-fg); }
 .track-ctx-menu__sep {
   height: 1px;
   margin: 5px 8px;
@@ -4712,6 +4742,7 @@ html[data-density="compact"] .lib-hero__cover { width: 140px; height: 140px; }
 }
 /* Contêineres que recebem foco por programa (diálogo, corpo do "movendo")
    não desenham anel: o anel é dos controles. */
+.move-dlg__collide.move-dlg__msg--err { color: var(--rose-fg); }
 .move-dlg:focus, .move-dlg__body:focus { outline: none; }
 .move-dlg__body { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; }
 .move-dlg__line {
@@ -4719,6 +4750,11 @@ html[data-density="compact"] .lib-hero__cover { width: 140px; height: 140px; }
   margin: 0; font-size: var(--fs-title-lg); font-weight: 600; color: var(--fg-1);
 }
 .move-dlg__dest { font-weight: 400; color: var(--fg-4); }
+/* Marca do resultado no sinal: falha em rosa, pendente (o indexador ainda
+   trabalha) em âmbar; tudo certo fica em carbono, sem verde que compita. */
+.move-dlg__mark { display: inline-grid; place-items: center; flex: none; color: var(--fg-3); }
+.move-dlg__mark[data-tone="err"] { color: var(--rose-fg); }
+.move-dlg__mark[data-tone="warn"] { color: var(--amber-fg); }
 .move-dlg__hint { margin: 0; font-size: var(--fs-small); color: var(--fg-5); }
 .move-dlg__acts { display: flex; justify-content: flex-end; gap: 6px; }
 .move-dlg__bar {
@@ -5817,6 +5853,16 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: none; }
 }
+/* Saída (Toast.tsx, createPresence): desce 4 px e some, mais rápido do que
+   entra, sem aceitar clique no meio. */
+@keyframes toast-out {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(4px); }
+}
+.toast[data-leaving="true"] {
+  pointer-events: none;
+  animation: toast-out var(--dur-med) var(--ease-in) forwards;
+}
 .toast__msg {
   min-width: 0; margin-right: 6px;
   font-size: var(--fs-title-sm); color: var(--fg-2);
@@ -5843,6 +5889,7 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
 .toast__action:focus-visible, .toast__close:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .sel-bar, .toast { animation: none; }
+  .toast[data-leaving="true"] { animation: leave-out var(--dur-base) linear forwards; }
 }
 /* === Crate > Tidal: busca === */
 /* Spec 2026-10-14. Papéis (ver o topo de views/crate/TidalTab.tsx):

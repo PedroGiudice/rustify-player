@@ -49,6 +49,24 @@ const item = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>(".move-dlg__item")].find((b) => b.textContent?.includes(name))!;
 
 describe("MoveToPlaylistDialog", () => {
+  it("falha ao ler as pastas diz \"Não consegui…\" e Tentar de novo relê", async () => {
+    let calls = 0;
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "lib_list_playlists") {
+        calls++;
+        if (calls === 1) throw new Error("qdrant fora");
+        return ["Favoritas", "Rap"];
+      }
+      return null;
+    });
+    render(() => <MoveToPlaylistDialog />);
+    openMoveDialog([track("1")]);
+    await waitFor(() => expect(document.body.textContent).toContain("Não consegui ler as pastas de ~/Music."));
+    const retry = [...document.querySelectorAll("button")].find((b) => b.textContent === "Tentar de novo")!;
+    fireEvent.click(retry);
+    await waitFor(() => expect(item("Favoritas")).toBeTruthy());
+  });
+
   it("faixa solta: escolher o destino já move, e a pasta atual fica desabilitada", async () => {
     render(() => <MoveToPlaylistDialog />);
     openMoveDialog([track("1")]);
