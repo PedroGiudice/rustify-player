@@ -33,7 +33,9 @@ import { ICONS } from "../components/Icon";
 import { dataOf, listState, peek, settle } from "../lib/loaded";
 import { mosaicCells } from "../lib/mosaic";
 import { truncTipEvent } from "../lib/truncTip";
-import { plural } from "../lib/format";
+import { fmtInt, plural } from "../lib/format";
+import { filterByText } from "../lib/gridFilter";
+import { FilterField } from "../components/FilterField";
 
 function openPlaylist(folder: FolderPlaylist) {
   navigate(`/playlist/${encodeURIComponent(folder.name)}`);
@@ -139,10 +141,8 @@ export default function Playlists() {
   }
 
   const visibleFolders = createMemo(() => {
-    const list = folders();
-    const q = filter().trim().toLowerCase();
-    if (!q) return list;
-    return list.filter((f) => f.name.toLowerCase().includes(q));
+    // Sem acento e sem caixa, como Álbuns e Artistas (lib/gridFilter.ts).
+    return filterByText(folders(), filter(), (f) => f.name);
   });
 
   // Pinned: lista persistida em localStorage (store/pins.ts). Reativo a pins().
@@ -175,26 +175,25 @@ export default function Playlists() {
           <h1>Playlists</h1>
           <p class="view__head-hint">Coleções pessoais — uma pasta do acervo por playlist.</p>
         </div>
-        <div class="view__stats">
-          <span><b>{totalPlaylists()}</b> {totalPlaylists() === 1 ? "playlist" : "playlists"}</span>
-          <span><b>{totalTracks()}</b> {totalTracks() === 1 ? "faixa" : "faixas"} no total</span>
-        </div>
+        {/* Só com a lista lida: carregando ou com erro, "0 playlists" mentia. */}
+        <Show when={state() === "pronto"}>
+          <div class="view__stats">
+            <span><b>{fmtInt(totalPlaylists())}</b> {totalPlaylists() === 1 ? "playlist" : "playlists"}</span>
+            <span><b>{fmtInt(totalTracks())}</b> {totalTracks() === 1 ? "faixa" : "faixas"} no total</span>
+          </div>
+        </Show>
       </header>
 
       <div class="coll">
-        {/* ── Toolbar ──────────────────────────────────── */}
-        <div class="coll-toolbar">
-          <div class="coll-search">
-            {/* @ts-ignore */}
-            <iconify-icon icon="lucide:search" noobserver />
-            <input
-              type="text"
-              placeholder="Filtrar playlists…"
-              value={filter()}
-              onInput={(e) => setFilter(e.currentTarget.value)}
-            />
-          </div>
-        </div>
+        {/* Filtro: o mesmo campo de Álbuns e Artistas (nome acessível, Esc
+            limpa, "3 de 34" com filtro ativo). */}
+        <FilterField
+          value={filter()}
+          onInput={setFilter}
+          label="Filtrar playlists"
+          placeholder="Filtrar playlists…"
+          status={filter().trim() && state() === "pronto" ? `${fmtInt(visibleFolders().length)} de ${fmtInt(totalPlaylists())}` : undefined}
+        />
 
         <Switch>
           <Match when={state() === "carregando"}>
@@ -245,7 +244,7 @@ export default function Playlists() {
             <Show when={rest().length > 0}>
               <section>
                 <div class="section__head">
-                  <h2 class="section__title">Todas as playlists · {rest().length}</h2>
+                  <h2 class="section__title">Todas as playlists · {fmtInt(rest().length)}</h2>
                   <button type="button" class="section__action" onClick={cycleSortDir}>
                     {sortDir() === "none" ? "Ordenar por nome" : sortDir() === "asc" ? "Ordem: nome A–Z" : "Ordem: nome Z–A"}
                   </button>

@@ -128,10 +128,11 @@ export function TrackRowList(props: TrackRowListProps) {
 
       {/* Meta: título + artista/álbum */}
       <div class={isCompact() ? "qrow__meta" : "row__meta"}>
+        {/* A cor da atual vem do CSS (.row.is-current .row__title), com a
+            transição; o style inline duplicava a regra. */}
         <div
           class={isCompact() ? "qrow__title" : "row__title"}
           data-trunc
-          style={{ color: !isCompact() && isCurrent() ? "var(--blue-fg)" : undefined }}
         >
           {props.track.title || "—"}
         </div>

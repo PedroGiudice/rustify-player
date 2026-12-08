@@ -171,6 +171,23 @@ describe("Playlists — filtro", () => {
     fireEvent.input(getByPlaceholderText("Filtrar playlists…"), { target: { value: "zoo" } });
     await vi.waitFor(() => expect(names()).toEqual(["Zoo Songs"]));
   });
+
+  // Leva de acabamento 08/12: o mesmo campo de Álbuns e Artistas.
+  it("tem nome acessível, mostra 'n de N' e o Esc limpa", async () => {
+    const { container, getByRole } = render(() => <Playlists />);
+    await vi.waitFor(() => expect(container.querySelectorAll(".pl-card").length).toBe(3));
+    const input = getByRole("searchbox", { name: "Filtrar playlists" }) as HTMLInputElement;
+    fireEvent.input(input, { target: { value: "ALPHA" } });
+    await vi.waitFor(() => expect(container.querySelector(".lib-filter__status")?.textContent).toBe("1 de 3"));
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input.value).toBe("");
+  });
+
+  it("carregando, o cabeçalho não diz '0 playlists'", () => {
+    vi.mocked(tauri.libListFolders).mockReturnValueOnce(new Promise(() => {}));
+    const { container } = render(() => <Playlists />);
+    expect(container.querySelector(".view__stats")).toBeNull();
+  });
 });
 
 describe("cards de playlist: teclado (ds-2)", () => {

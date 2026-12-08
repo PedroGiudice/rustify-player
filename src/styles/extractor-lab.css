@@ -1014,7 +1014,8 @@ button.section__action { background: none; border: 0; padding: 0; }
 .row:hover { background: var(--bg-soft); }
 .row.is-current { border-left-color: var(--blue-ring); }
 .row.is-current .row__title { color: var(--blue-fg); }
-.row__cover { width: 40px; height: 40px; }
+/* Capa pequena de 40 px: raio 8 (DESIGN, Shapes); o .cover--sm dava 4. */
+.row__cover { width: 40px; height: 40px; border-radius: var(--radius-md); }
 .row__meta { min-width: 0; line-height: 1.3; }
 .row__title { font-size: var(--fs-title); font-weight: 600; color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color var(--dur-med) var(--ease-out); }
 .row__sub   { font-size: var(--fs-small); color: var(--fg-5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1052,7 +1053,8 @@ button.section__action { background: none; border: 0; padding: 0; }
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-xl);
+  /* Mesmo raio da capa (2xl), como o anel do .pl-card. */
+  border-radius: var(--radius-2xl);
 }
 .card__open:focus-visible { outline: 0; }
 .card__open:focus-visible::after { outline: var(--focus-outline); outline-offset: 4px; }
@@ -1067,14 +1069,19 @@ button.section__action { background: none; border: 0; padding: 0; }
   background: var(--fg-1); color: var(--bg-paper);
   display: grid; place-items: center;
   opacity: 0; transform: translateY(4px);
-  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out), background var(--dur-base) var(--ease-out);
 }
 .card:hover .card__play { opacity: 1; transform: none; }
+/* O play sob o cursor sobe um tom (como o play da barra), distinto do
+   card em hover. */
+.card__play:hover { background: var(--fg-2); }
 /* Só no hover, o Tab parava num botão invisível (ds-1). Sem
    .card:focus-within: no WebKitGTK o clique de mouse também foca o
    <button>, e o play ficava grudado no card depois de tocar o álbum. */
 .card__play:focus-visible { opacity: 1; transform: none; }
-.card__play iconify-icon { width: 12px; height: 12px; }
+/* O centroide do triângulo do play fica 2 unidades à esquerda do centro
+   do desenho (1 px a 12 px): sem o ajuste ele parece fora do círculo. */
+.card__play iconify-icon { width: 12px; height: 12px; transform: translateX(1px); }
 
 /* ────────────────────────────────────────────────────────────
    NOW PLAYING
@@ -1628,7 +1635,27 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   cursor: pointer;
+  position: relative;
 }
+/* Traço de 2 px da faixa atual e da selecionada, como a borda esquerda do
+   .row: existe em toda linha, transparente, e acende (nada desloca). Mora
+   na LINHA, não na célula do #: a sombra por dentro da célula parava na
+   borda de baixo dela, e um intervalo marcado com Shift saía riscado a
+   cada linha. Absoluto num grid não ocupa trilha. */
+.tracks__row::before {
+  content: "";
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: 2px;
+  background: transparent;
+  pointer-events: none;
+  z-index: 1;
+  transition: background var(--dur-med) var(--ease-out), box-shadow var(--dur-med) var(--ease-out);
+}
+.tracks__row--current::before { background: var(--blue-ring); }
+.tracks__row--selected::before { background: var(--row-selected-line); }
+.tracks__row--selected.tracks__row--current::before { background: var(--blue-ring); box-shadow: 2px 0 0 var(--row-selected-line); }
+/* A última linha não repete a borda do contêiner logo abaixo. */
+.tracks > .tracks__row:last-child > div { border-bottom: 0; }
 /* Fundo (hover, foco, atual) nas celulas, que ja carregam o separador. */
 .tracks__row > div { transition: background var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
 .tracks__row:hover > div { background: var(--bg-soft); }
@@ -1648,10 +1675,15 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
   border-radius: var(--radius-sm);
   object-fit: cover;
   display: block;
+  /* A borda de 1 px que toda capa tem (.cover): capa escura sumia na
+     linha escura do vidro. Outline por dentro não muda o tamanho. */
+  outline: 1px solid var(--line-2);
+  outline-offset: -1px;
 }
 .tracks__cover-fallback {
   width: 32px; height: 32px;
   border-radius: var(--radius-sm);
+  border: 1px solid var(--line-2);
   background: var(--bg-soft);
   display: grid; place-items: center;
   color: var(--fg-7);
@@ -2254,12 +2286,13 @@ section > .queue-view__why { border-bottom: 0; }
   top: 50%; left: 50%;
   transform: translate(-50%, -50%);
   padding: 5px 6px;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(var(--scrim-rgb), 0.55);
   border-radius: var(--radius-sm);
 }
-@media (prefers-reduced-motion: reduce) {
-  .npi span { animation: none; }
-}
+/* Sobre a capa escurecida as barras vão no texto-sobre-véu: o acento
+   (--blue-fg, escuro no tema claro) some contra o véu sobre capa clara.
+   A linha já diz "atual" pelo título no acento e pelo traço de 2 px. */
+.npi--overlay span { background: var(--on-scrim); }
 
 /* ────────────────────────────────────────────────────────────
    PANELS (Signal/DSP, Settings) — StageCard pattern
@@ -3619,7 +3652,7 @@ html { --glow: 0; }
   border-radius: var(--radius-2xl);
 }
 .pl-card__open:focus-visible { outline: 0; }
-.pl-card__open:focus-visible::after { outline: var(--focus-outline); outline-offset: 2px; }
+.pl-card__open:focus-visible::after { outline: var(--focus-outline); outline-offset: 4px; }
 .pl-card__sub {
   font-size: var(--fs-small); color: var(--fg-5);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -3639,7 +3672,7 @@ html { --glow: 0; }
   cursor: pointer;
   opacity: 0;
   transform: scale(0.92);
-  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out), background var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out);
 }
 .pl-card:hover .pl-card__pin,
 .pl-card__pin.is-pinned,
@@ -4534,9 +4567,17 @@ html { --glow: 0; }
   line-height: 1.1;
   letter-spacing: -0.02em;
   color: var(--fg-1);
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   overflow-wrap: anywhere;
   text-wrap: balance;
+  /* Título longo ("… (2012 Remaster) [Deluxe Edition]") para em 3 linhas
+     com reticências; o h1 leva o title com o nome inteiro. O padding de
+     2 px guarda a descendente da última linha (o clamp corta no box). */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  padding-bottom: 2px;
 }
 .lib-hero__stats {
   display: flex; flex-wrap: wrap; align-items: baseline;
@@ -4547,6 +4588,9 @@ html { --glow: 0; }
 }
 .lib-hero__stats b { color: var(--fg-2); font-weight: 600; }
 .lib-hero__sep { margin: 0 8px; color: var(--fg-7); }
+/* "Atualizando…" na linha dos números (recarga depois de mover): acima da
+   tabela ele empurrava a lista 50 px para baixo e de volta. */
+.lib-hero__stats .lib-busy { margin-left: 0; }
 .lib-hero__link {
   color: var(--fg-2);
   font-weight: 600;
@@ -5706,13 +5750,19 @@ html[data-sidebar="icons"] .bridge-chip__text {
 /* Tabela: a caixa fica AO LADO do número (ou do indicador de "tocando
    agora"), nunca no lugar dele. Só aparece no hover, no foco, na linha
    selecionada e, em modo de seleção, em todas as linhas. A coluna do # tem
-   48px para caber caixa + número de até 4 dígitos. */
-.tracks > .tracks__row > .tracks__idx--sel { padding-inline: 0; gap: 4px; }
-.tracks__idx--sel .sel-check { width: 16px; height: 16px; }
+   48px para caber caixa + número de até 4 dígitos. A caixa guarda o lugar
+   (visibility, não display) e o número fica alinhado à direita, tabular:
+   antes o par era centrado e o número pulava 10 px para o lado quando a
+   caixa aparecia no hover. O "#" do cabeçalho alinha com os números. */
+.tracks > .tracks__row > .tracks__idx--sel { padding-inline: 0 2px; gap: 4px; justify-content: flex-end; }
+html[data-density="compact"] .tracks > .tracks__row > .tracks__idx--sel { padding-inline: 0 2px; }
+.tracks > .tracks__head.tracks__idx,
+html[data-density="compact"] .tracks > .tracks__head.tracks__idx { justify-content: flex-end; padding-right: 22px; }
+.tracks__idx--sel .sel-check { display: inline-flex; visibility: hidden; width: 16px; height: 16px; }
 .tracks__row:hover .sel-check,
 .tracks__row:focus-visible .sel-check,
 .tracks__row--selected .sel-check,
-.tracks__row--sel-mode .sel-check { display: inline-flex; }
+.tracks__row--sel-mode .sel-check { display: inline-flex; visibility: visible; }
 
 /* Lista com capa: a caixa fica no canto da capa. */
 .sel-check--cover { position: absolute; top: 3px; left: 3px; z-index: 2; }
@@ -5735,7 +5785,6 @@ html[data-sidebar="icons"] .bridge-chip__text {
 .tracks__row.tracks__row--selected.tracks__row--current > div {
   background: linear-gradient(var(--row-selected), var(--row-selected)), var(--blue-bg);
 }
-.tracks__row.tracks__row--selected > .tracks__idx { box-shadow: inset 2px 0 0 var(--row-selected-line); }
 /* Texto secundário das linhas com película de acento (a marcada e a atual
    da tabela, que pinta --blue-bg): sobre ela o --fg-5 caía a 3,72:1 no
    Really Dark (4,0:1 na lavagem de uma capa verde-limão); o --fg-3 dá
