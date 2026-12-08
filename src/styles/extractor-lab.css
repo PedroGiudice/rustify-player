@@ -707,7 +707,6 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
 .pb-tech[data-swap="b"],
 .cover__img[data-swap="b"] { animation-name: swap-fade-b; }
 
-.empty-state,
 .crate-empty,
 .crate-banner,
 .palette__error,
@@ -851,14 +850,6 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
 .section__action:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .section__action:disabled:hover { color: var(--fg-5); }
 
-.empty-state {
-  padding: 80px 40px;
-  display: flex; flex-direction: column; align-items: center;
-  gap: 8px;
-  color: var(--fg-5);
-}
-.empty-state__title { font-size: var(--fs-title-lg); font-weight: 600; color: var(--fg-2); margin: 0; }
-.empty-state__hint  { font-size: var(--fs-body); color: var(--fg-5); margin: 0; }
 
 /* Bloco de estado (components/EmptyState.tsx): vazio, erro e carregando
    com caras diferentes. Vazio = moldura tracejada do Crate; erro = banner
@@ -4393,8 +4384,6 @@ html { --glow: 0; }
   border-radius: var(--radius-xl);
 }
 .st-all__actions { display: flex; gap: 16px; margin-left: auto; }
-.st-all .section__action:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
-.st-all .section__action:disabled:hover { color: var(--fg-5); }
 /* Station grid */
 .st-grid {
   display: grid;
