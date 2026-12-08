@@ -103,7 +103,16 @@ export function RouterView() {
   const view = () => VIEWS[route().path] ?? VIEWS[DEFAULT_ROUTE];
   return (
     <ErrorBoundary fallback={(err, reset) => <ViewCrash error={err} reset={reset} />}>
-      <Suspense fallback={<div class="empty-state"><p class="empty-state__hint">Carregando…</p></div>}>
+      {/* Primeira abertura de uma rota (o chunk ainda não veio): o bloco de
+          carregando da casa, que só aparece depois de 200 ms (.route-pending).
+          Chunk que chega rápido não pisca "Carregando…" por um quadro. */}
+      <Suspense
+        fallback={
+          <div class="route-pending">
+            <EmptyState tone="carregando" title="Carregando…" />
+          </div>
+        }
+      >
         <Dynamic component={view()} param={route().param} />
       </Suspense>
     </ErrorBoundary>

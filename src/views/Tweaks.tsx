@@ -660,8 +660,12 @@ export function Tweaks() {
             <GlSection />
           </Show>
           <Show when={t().bgEngine === "2d"}>
+            {/* As teclas como teclas (.kbd): soltas entre parênteses, "[ ] e , ."
+                lia como pontuação da frase. */}
             <div class="tweaks__hint">
-              Forma e estilo do fundo 2D ficam no Now Playing ([ ] e , .)
+              Forma e estilo do fundo 2D ficam no Now Playing: <kbd class="kbd">[</kbd>{" "}
+              <kbd class="kbd">]</kbd> trocam a forma, <kbd class="kbd">,</kbd>{" "}
+              <kbd class="kbd">.</kbd> o estilo.
             </div>
           </Show>
           <BgInkSection />

@@ -79,6 +79,7 @@ import {
   type DspPreset,
 } from "../store/dsp-presets";
 import { resetToFlat, resetToDefault } from "../store/dsp";
+import { failNotice } from "../lib/failNotice";
 
 const ENGINE_MODES = ["IIR", "FIR", "FFT", "SPM"] as const;
 
@@ -201,8 +202,9 @@ export default function Signal() {
         refreshPresets();
         applyPresetToStore(preset);
       } catch (e) {
-        console.error("[signal] import falhou:", e);
-        window.alert("Não consegui importar: o arquivo não é um preset do EasyEffects (.json).");
+        // Falha de gesto avisa pelo toast da casa (failNotice), não pelo
+        // alert nativo do GTK, que travava a janela fora do tema.
+        failNotice("Não consegui importar: o arquivo não é um preset do EasyEffects (.json).", e, handleImport);
       }
     };
     input.click();
@@ -688,19 +690,27 @@ function BandDetail() {
         </label>
       </div>
       <div class="band-detail__toggles">
+        {/* "S"/"M" sozinhos não dizem nada ao leitor de tela nem o estado:
+            aria-pressed diz ligado/desligado e o rótulo diz o quê. */}
         <button
+          type="button"
           class="sm-toggle"
           data-kind="solo"
           data-on={band().solo ? "true" : undefined}
+          aria-pressed={band().solo ? "true" : "false"}
+          aria-label={`Solo da banda ${dsp.activeBand + 1}`}
           onClick={() => setEqBandSolo(dsp.activeBand, !band().solo)}
           title="Solo (ouvir só esta banda)"
         >
           S
         </button>
         <button
+          type="button"
           class="sm-toggle"
           data-kind="mute"
           data-on={band().mute ? "true" : undefined}
+          aria-pressed={band().mute ? "true" : "false"}
+          aria-label={`Mudo da banda ${dsp.activeBand + 1}`}
           onClick={() => setEqBandMute(dsp.activeBand, !band().mute)}
           title="Mudo (desligar esta banda)"
         >
