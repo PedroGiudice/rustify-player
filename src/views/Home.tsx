@@ -171,6 +171,13 @@ export default function Home() {
       default: return libraryCount();
     }
   };
+  /** O terceiro card (descoberta do dia ou um álbum do acervo) existe? Sem
+      ele, quem está ao lado ocupa o lugar (o antigo "Me surpreenda" era
+      outro aleatório, repetido). */
+  const hasThird = () => !!(pickDiscovery(recs()) || shelfAlbums()[0]);
+  /** Acervo lido e sem nenhuma faixa: o hero viraria convites mudos. */
+  const emptyLibrary = () => snap()?.tracks_total === 0;
+
   function featureClick() {
     const mode = featureMode();
     if (mode === "player") navigate("/now-playing");
@@ -225,13 +232,24 @@ export default function Home() {
                 (a sessão expira em 6 h; é o mesmo "Continuar" do play da
                 barra) e, sem histórico, o aleatório, que então ocupa duas
                 colunas: o card de aleatório ao lado repetiria o destaque. */}
+            <Show when={emptyLibrary()}>
+              <EmptyState
+                tone="vazio"
+                title="O acervo está vazio."
+                text="Ponha música em ~/Music: o índice lê sozinho. Pelo Crate dá para trazer faixas novas."
+                actions={[{ label: "Abrir o Crate", onClick: () => navigate("/crate"), icon: ICONS.download }]}
+              />
+            </Show>
+
+            <Show when={!emptyLibrary()}>
             <section>
               <div class="hero-grid">
                 <button
                   class="hero-tile hero-tile--feature"
                   classList={{
                     "hero-tile--has-cover": !!featureCover(),
-                    "hero-tile--wide": featureMode() === "shuffle",
+                    "hero-tile--wide": featureMode() === "shuffle" && hasThird(),
+                    "hero-tile--full": featureMode() === "shuffle" && !hasThird(),
                   }}
                   onClick={featureClick}
                 >
@@ -259,7 +277,7 @@ export default function Home() {
                 </button>
 
                 <Show when={featureMode() !== "shuffle"}>
-                  <button class="hero-tile" onClick={shuffleAll}>
+                  <button class="hero-tile" classList={{ "hero-tile--wide": !hasThird() }} onClick={shuffleAll}>
                     <div class="hero-tile__eyebrow">Início rápido</div>
                     <h2 class="hero-tile__title">Tocar tudo em aleatório</h2>
                     <div class="hero-tile__sub">{libraryCount()}</div>
@@ -270,17 +288,7 @@ export default function Home() {
                 <Show
                   when={pickDiscovery(recs())}
                   fallback={
-                    <Show
-                      when={shelfAlbums()[0]}
-                      fallback={
-                        <button class="hero-tile" onClick={shuffleAll}>
-                          <div class="hero-tile__eyebrow">Descoberta</div>
-                          <h2 class="hero-tile__title">Me surpreenda</h2>
-                          <div class="hero-tile__sub">{libraryCount()}</div>
-                          <span class="hero-tile__cta"><Icon name={ICONS.play} size={12} /></span>
-                        </button>
-                      }
-                    >
+                    <Show when={shelfAlbums()[0]}>
                       {(top) => (
                         <button class="hero-tile" onClick={() => void playAlbum(top())}>
                           <div class="hero-tile__eyebrow">Do seu acervo</div>
@@ -324,6 +332,7 @@ export default function Home() {
                 </Show>
               </div>
             </section>
+            </Show>
 
             {/* Chegou esta semana (B12): toda porta de entrada, pelo indexed_at. */}
             <Show when={arrivals().length > 0}>
@@ -430,6 +439,7 @@ export default function Home() {
                       <TrackRowList
                         track={t}
                         onClick={() => playDiscovery(t)}
+                        whenText=""
                         contextList={discoveries()}
                       />
                     )}

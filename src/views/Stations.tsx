@@ -349,8 +349,15 @@ export function StationCard(props: {
           >
             <span class="st-card__name-text">{props.station.name}</span>
           </button>
-          <Show when={seedLine()}>
-            <span class="st-card__seed-line">{seedLine()}</span>
+          <Show
+            when={props.busy || props.active}
+            fallback={
+              <Show when={seedLine()}>
+                <span class="st-card__seed-line">{seedLine()}</span>
+              </Show>
+            }
+          >
+            <span class="st-card__now">{props.busy ? "abrindo…" : player.isPlaying ? "tocando" : "pausada"}</span>
           </Show>
         </div>
       </div>
@@ -358,9 +365,6 @@ export function StationCard(props: {
         <p class="st-card__desc">{desc()}</p>
       </Show>
       <div class="st-card__stats">
-        <Show when={props.busy || props.active}>
-          <span class="st-card__now">{props.busy ? "abrindo…" : player.isPlaying ? "tocando" : "pausada"}</span>
-        </Show>
         <span>{plural(props.station.stats.played, "reprodução", "reproduções")}</span>
         {/* match_avg é declarado mas nunca escrito pelo backend: sem slot
             vazio enquanto não houver valor. */}
