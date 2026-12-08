@@ -4875,6 +4875,9 @@ html[data-sidebar="icons"] .bridge-chip__text {
               box-shadow var(--dur-base) var(--ease-out);
 }
 .crate-search input::placeholder { color: var(--fg-6); font-weight: 400; }
+/* As teclas só aparecem antes da primeira busca: sem elas o texto usa a
+   largura toda em vez de cortar 80 px antes da borda. */
+.crate-search:not(:has(.crate-search__kbd)) input { padding-right: 12px; }
 .crate-search input:focus { border-color: var(--fg-8); box-shadow: var(--ring-focus); }
 .crate-search__kbd {
   position: absolute; right: 11px; top: 50%;
@@ -4905,9 +4908,18 @@ html[data-sidebar="icons"] .bridge-chip__text {
 .crate-btn-search:hover { background: var(--fg-2); }
 .crate-btn-search:disabled { opacity: var(--disabled-opacity); cursor: default; }
 .crate-btn-search[data-cooldown="true"] {
-  background: var(--bg-tint); color: var(--fg-6);
+  background: var(--bg-tint); color: var(--fg-5);
   cursor: default; pointer-events: none;
 }
+/* A contagem do intervalo é informação: não esmaece por cima do tint. */
+.crate-btn-search[data-cooldown="true"]:disabled { opacity: 1; }
+/* Rótulos na mesma célula, só um visível: largura do maior, sem pulo. */
+.crate-btn-search__lbls,
+.crate-btn__lbls { display: inline-grid; }
+.crate-btn-search__lbls > span,
+.crate-btn__lbls > span { grid-area: 1 / 1; text-align: center; visibility: hidden; }
+.crate-btn-search__lbls > span[data-on],
+.crate-btn__lbls > span[data-on] { visibility: visible; }
 .crate-cooldown-ring { width: 15px; height: 15px; flex: none; }
 .crate-cooldown-ring circle { fill: none; stroke-width: 2; }
 .crate-cooldown-ring .trk { stroke: var(--fg-8); }
@@ -4982,7 +4994,6 @@ html[data-sidebar="icons"] .bridge-chip__text {
   letter-spacing: var(--label-tracking); text-transform: uppercase;
   color: var(--fg-5); margin-right: 2px;
 }
-.crate-dest__arrow { color: var(--fg-6); }
 .crate-dest__btn--warn {
   color: var(--amber-fg); background: var(--sig-warn-wash);
   border-color: var(--sig-warn-line);
@@ -5140,11 +5151,14 @@ html[data-sidebar="icons"] .bridge-chip__text {
    o anel de foco vai no corpo da lista, com o token do app, e não no
    contorno padrão do WebKit em volta da caixa com o padding lateral. */
 .crate-list:focus { outline: none; }
-.crate-list:focus-visible > .crate-list-inner { box-shadow: var(--ring-focus); }
 .crate-row-wrap { position: relative; }
 .crate-row-wrap + .crate-row-wrap { border-top: 1px solid var(--line-2); }
 .crate-row-wrap:hover { background: var(--bg-soft); }
-.crate-row-wrap[data-focus="true"] {
+/* A linha apontada pelo teclado só se marca com a lista em foco: antes a
+   primeira linha nascia com anel e Baixar preto para quem nem tocou no
+   teclado. O anel da linha é o indicador de foco da lista (sem um segundo
+   anel em volta da lista inteira). */
+.crate-list:focus-within .crate-row-wrap[data-focus="true"] {
   box-shadow: var(--ring-focus);
   background: var(--bg-soft);
 }
@@ -5154,7 +5168,7 @@ html[data-sidebar="icons"] .bridge-chip__text {
   display: grid;
   /* Título e destino cedem (B23): com 240 e 186 fixos a linha pedia 992 px
      e a vista ganhava rolagem lateral com o Baixar fora da tela. */
-  grid-template-columns: minmax(160px, 1fr) 112px 104px minmax(120px, 186px) 48px 118px;
+  grid-template-columns: minmax(160px, 1fr) 112px 104px minmax(120px, 186px) 48px 148px;
   align-items: center;
   column-gap: 16px;
   position: relative;
@@ -5172,11 +5186,11 @@ html[data-sidebar="icons"] .bridge-chip__text {
    sai e o formato encolhe; abaixo de 760 o título ganha a linha de cima e o
    resto vai embaixo, sem rolagem lateral até a janela mínima do Tauri. */
 @container crate (max-width: 1049.98px) {
-  .crate-row { grid-template-columns: minmax(160px, 1fr) minmax(84px, 112px) 104px minmax(120px, 186px) 118px; }
+  .crate-row { grid-template-columns: minmax(160px, 1fr) minmax(84px, 112px) 104px minmax(120px, 186px) 148px; }
   .crate-row > .crate-r-dur { display: none; }
 }
 @container crate (max-width: 759.98px) {
-  .crate-row { grid-template-columns: minmax(84px, 112px) 104px minmax(0, 1fr) 118px; row-gap: 6px; }
+  .crate-row { grid-template-columns: minmax(84px, 112px) 104px minmax(0, 1fr) 148px; row-gap: 6px; }
   .crate-row > .crate-r-main { grid-column: 1 / -1; }
   .crate-list { padding-left: 24px; padding-right: 24px; }
 }
@@ -5202,7 +5216,10 @@ html[data-sidebar="icons"] .bridge-chip__text {
   font-variant-numeric: tabular-nums;
   color: var(--fg-6); text-align: right; white-space: nowrap;
 }
-.crate-r-act { display: flex; justify-content: flex-end; gap: 6px; }
+/* 148 px cabem "Tentar de novo" e "Ir para a faixa" (com 118 eles vazavam
+   por cima da duração). Duas ações (travou: Cancelar + Trocar fonte) quebram
+   em duas linhas dentro da coluna em vez de invadir a vizinha. */
+.crate-r-act { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 6px; min-width: 0; }
 
 /* ── SoundCloud (fase 1): seção, origem, disponibilidade, card ──
    A seção reaproveita a lista e o grid de 6 colunas do Soulseek. */
@@ -5268,8 +5285,10 @@ html[data-sidebar="icons"] .bridge-chip__text {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
   gap: 16px;
-  margin: 0 -12px;
-  padding: 14px 24px 16px;
+  /* Sem margem negativa: o cartão é filho da .crate-row-wrap (sem padding) e
+     a margem de -12 px o fazia passar 12 px para fora do vidro da lista. O
+     conteúdo alinha com o texto da linha (12 px). */
+  padding: 14px 12px 16px;
   background: var(--bg-soft);
   border-top: 1px solid var(--line-2);
 }
@@ -5309,6 +5328,12 @@ html[data-sidebar="icons"] .bridge-chip__text {
 .crate-card__field input::placeholder { color: var(--fg-6); }
 .crate-card__field input:focus { border-color: var(--fg-8); box-shadow: var(--ring-focus); }
 .crate-card__field--year input { font-variant-numeric: tabular-nums; }
+/* Sem as setinhas nativas do campo numérico (fora do sistema visual). */
+.crate-card__field--year input::-webkit-inner-spin-button,
+.crate-card__field--year input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+@container crate (max-width: 759.98px) {
+  .crate-card__fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
 .crate-card__field .crate-dest { align-self: flex-start; }
 
 .crate-fmt {
@@ -5351,6 +5376,7 @@ html[data-sidebar="icons"] .bridge-chip__text {
   color: var(--fg-5); white-space: nowrap;
 }
 .crate-tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crate-tag iconify-icon { width: 11px; height: 11px; flex: none; color: var(--fg-6); }
 
 .crate-chip {
   display: inline-flex; align-items: center; gap: 5px;
@@ -5364,7 +5390,10 @@ html[data-sidebar="icons"] .bridge-chip__text {
               color var(--dur-base) var(--ease-out);
 }
 .crate-chip:hover { border-color: var(--fg-8); color: var(--fg-1); }
-.crate-chip iconify-icon { width: 11px; height: 11px; flex: none; color: var(--fg-6); }
+.crate-chip iconify-icon {
+  width: 11px; height: 11px; flex: none; color: var(--fg-6);
+  transition: transform var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+}
 .crate-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crate-chip[aria-expanded="true"] {
   background: var(--bg-faint); border-color: var(--fg-8); color: var(--fg-1);
@@ -5403,21 +5432,23 @@ html[data-sidebar="icons"] .bridge-chip__text {
 /* Ação principal da LINHA (A11): secundária em repouso; vira o primário só na
    linha selecionada pelo teclado (data-focus) ou com foco dentro. Um preto
    por vez, não trinta. */
-.crate-row-wrap[data-focus="true"] .crate-btn--lead,
+.crate-list:focus-within .crate-row-wrap[data-focus="true"] .crate-btn--lead,
 .crate-row-wrap:focus-within .crate-btn--lead,
 .tdl-row:focus-within .crate-btn--lead {
-  background: var(--fg-1); border-color: var(--fg-1); color: var(--bg-canvas);
+  background: var(--fg-1); border-color: var(--fg-1); color: var(--bg-paper);
 }
-.crate-row-wrap[data-focus="true"] .crate-btn--lead:hover,
+.crate-list:focus-within .crate-row-wrap[data-focus="true"] .crate-btn--lead:hover,
 .crate-row-wrap:focus-within .crate-btn--lead:hover,
 .tdl-row:focus-within .crate-btn--lead:hover {
-  background: var(--fg-2); border-color: var(--fg-2); color: var(--bg-canvas);
+  background: var(--fg-2); border-color: var(--fg-2); color: var(--bg-paper);
 }
 
 /* ── linha de estado (full-width abaixo do conteúdo) ─────────── */
 .crate-r-state {
   grid-column: 1 / -1;
   margin-top: 7px;
+  /* Aparece por opacidade quando a linha sai de "pronta para baixar". */
+  animation: state-in var(--dur-med) var(--ease-out);
   display: flex; align-items: center; gap: 9px;
   font-size: var(--fs-meta); font-weight: 500;
   white-space: nowrap; min-width: 0;
@@ -5437,10 +5468,12 @@ html[data-sidebar="icons"] .bridge-chip__text {
   letter-spacing: -0.005em; white-space: nowrap;
 }
 .crate-pill iconify-icon { width: 10px; height: 10px; }
+/* Em andamento ("baixando", "em uso"): tinta neutra firme (DESIGN.md, pontos
+   de estado). O acento fica só no trilho de progresso, que é o que anda. */
 .crate-pill--live {
-  background: var(--blue-bg);
-  border-color: color-mix(in srgb, var(--blue-ring) 25%, var(--bg-paper));
-  color: var(--blue-fg);
+  background: var(--bg-paper);
+  border-color: var(--fg-8);
+  color: var(--fg-2);
 }
 .crate-pill--ready {
   background: var(--sig-ok-wash); border-color: var(--sig-ok-line); color: var(--green-fg);
@@ -5454,7 +5487,12 @@ html[data-sidebar="icons"] .bridge-chip__text {
 .crate-pill--sub {
   background: var(--bg-tint); border-color: var(--line-2); color: var(--fg-5); font-weight: 500;
 }
-.crate-st-txt--live  { color: var(--blue-fg); }
+.crate-st-txt--live  { color: var(--fg-3); }
+/* Leitura do download: porcentagem e velocidade com largura reservada e
+   alinhadas à direita, para o texto não tremer a cada leitura. */
+.crate-r-state > .crate-st-rate { flex: none; }
+.crate-st-pct { display: inline-block; min-width: 4ch; text-align: right; }
+.crate-st-bps { display: inline-block; min-width: 9ch; text-align: right; }
 .crate-st-txt--warn  { color: var(--amber-fg); }
 .crate-st-txt--err   { color: var(--rose-fg); }
 .crate-st-txt--ready { color: var(--green-fg); }
@@ -5493,7 +5531,9 @@ html[data-sidebar="icons"] .bridge-chip__text {
   position: absolute; inset: 0;
   background: var(--blue-ring);
   transform-origin: left center;
-  transition: transform var(--dur-med) var(--ease-out);
+  /* Progresso é tempo, não gesto (A46): anda linear entre as leituras do
+     coordinator (POLL_ACTIVE, 1 s), como a barra da busca. */
+  transition: transform 1s linear;
 }
 .crate-arrival__seg i.crate-arrival__run {
   width: 40%;
@@ -5509,14 +5549,16 @@ html[data-sidebar="icons"] .bridge-chip__text {
 .crate-arrived ~ .crate-st-txt--ready { animation: state-in var(--dur-med) var(--ease-out); }
 @media (prefers-reduced-motion: reduce) {
   .crate-arrival__seg i.crate-arrival__run { animation: none; width: 100%; transform: none; opacity: 0.5; }
+  .crate-arrival__seg i { transition: none; }
 }
 
 /* ── expansão de fontes ──────────────────────────────────────── */
+/* Mesmo motivo do cartão: sem margem negativa (vazava 12 px do vidro); os
+   4 px + os 8 px de cada fonte põem o texto na coluna do título da linha. */
 .crate-sources {
   background: var(--bg-soft);
   border-top: 1px solid var(--line-2);
-  padding: 10px 16px 12px;
-  margin: 0 -12px;
+  padding: 10px 4px 12px;
 }
 .crate-src-head,
 .crate-src {
@@ -5554,7 +5596,8 @@ html[data-sidebar="icons"] .bridge-chip__text {
 }
 .crate-src-val--dim { color: var(--fg-6); }
 .crate-src-free   { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); font-weight: 500; color: var(--green-fg); }
-.crate-src-queued { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); font-weight: 500; color: var(--amber-fg); }
+/* Fila do peer é espera normal: neutra (o âmbar fica para travou/pede ação). */
+.crate-src-queued { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); font-weight: 500; color: var(--fg-5); }
 /* caminho remoto: ellipsis à ESQUERDA (o que importa é o fim do path).
    direction:rtl no container + <bdi> pra não embaralhar a leitura. */
 .crate-src-path {
@@ -5571,16 +5614,18 @@ html[data-sidebar="icons"] .bridge-chip__text {
 .crate-empty-wrap { padding: 28px 0 var(--space-end); }
 .crate-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 12px;
+  gap: 10px;
+  text-align: center;
   margin: 0 var(--space-gutter);
-  padding: 96px 40px;
+  /* Mesma receita do EmptyState (DESIGN.md, Estado de tela). */
+  padding: 72px 40px;
   border: 1px dashed var(--line-2);
   border-radius: var(--radius-xl);
   background: var(--bg-paper);
 }
 .crate-empty iconify-icon { width: 26px; height: 26px; color: var(--fg-7); }
-.crate-empty h3 { font-size: var(--fs-title); font-weight: 600; color: var(--fg-1); margin: 0; }
-.crate-empty p { font-size: var(--fs-small); color: var(--fg-5); margin: 0; }
+.crate-empty h3 { font-size: var(--fs-title-lg); font-weight: 600; color: var(--fg-1); margin: 0; text-wrap: balance; }
+.crate-empty p { font-size: var(--fs-body); color: var(--fg-5); margin: 0; max-width: 52ch; text-wrap: pretty; }
 .crate-empty__hintline {
   display: flex; align-items: center; gap: 6px; margin-top: 2px;
   font-size: var(--fs-meta); color: var(--fg-6);
@@ -5591,6 +5636,11 @@ html[data-sidebar="icons"] .bridge-chip__text {
 
 /* ── fila ────────────────────────────────────────────────────── */
 .crate-q-sec { padding: 0 var(--space-gutter); }
+/* Listas da Fila: 14 px abaixo + 22 px acima do título seguinte = 36 (o
+   --space-block); antes eram 56 + 22. O fim da aba recebe o resto do
+   --space-end no corpo. */
+.crate-list--sec { padding-bottom: 14px; }
+.crate-body[data-tab="queue"] { padding-bottom: calc(var(--space-end) - 14px); }
 .crate-q-sec h2 {
   font-size: var(--fs-label); font-weight: var(--label-weight);
   letter-spacing: var(--label-tracking); text-transform: uppercase;
@@ -5599,12 +5649,12 @@ html[data-sidebar="icons"] .bridge-chip__text {
 /* Cabeçalho de seção com ação (Limpar terminadas): botão na linha do título. */
 .crate-q-sec--acts { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .crate-q-sec--acts .crate-btn { margin: 14px 0 1px; }
+/* Linha da lista com o wash do aviso, sem moldura própria: um cartão
+   arredondado dentro de uma lista plana era uma caixa dentro de caixa. */
 .crate-terminal {
   display: flex; align-items: flex-start; gap: 12px;
-  padding: 13px 15px;
-  border: 1px solid var(--sig-warn-line);
+  padding: 12px;
   background: var(--sig-warn-wash);
-  border-radius: var(--radius-xl);
 }
 .crate-terminal > iconify-icon {
   width: 15px; height: 15px; color: var(--amber-fg); margin-top: 1px; flex: none;
@@ -5636,6 +5686,12 @@ html[data-sidebar="icons"] .bridge-chip__text {
 .crate-tidal-input:focus { border-color: var(--fg-8); box-shadow: var(--ring-focus); }
 /* Botão do formulário na altura do campo (40 px), como o Buscar da outra aba. */
 .crate-tidal-form__row > .crate-btn { height: 40px; padding: 0 18px; border-radius: var(--radius-lg); font-size: var(--fs-body); }
+/* Pasta na ponta direita, como o "Salvar em" da aba Buscar. */
+.crate-tidal-form__row > .crate-dest { margin-left: auto; }
+/* Vazios dentro da aba Tidal: a aba já tem o gutter e o fim; sem isto o
+   quadro ficava 40 px mais estreito de cada lado que o do Buscar. */
+.crate-tidal .crate-empty { margin: 0; }
+.crate-tidal .crate-empty-wrap { padding: 14px 0 0; }
 .crate-tidal-input:disabled { opacity: var(--disabled-opacity); cursor: default; }
 
 /* Job da Tidal na aba Fila (B6): estado | pasta | pedido + resumo | Reenviar | hora. */
@@ -5667,7 +5723,8 @@ html[data-sidebar="icons"] .bridge-chip__text {
    ganha a linha de baixo inteira e estado, pasta, Reenviar e hora ficam
    em cima, sem rolagem lateral. */
 @container crate (max-width: 1049.98px) {
-  .crate-tidal-row { grid-template-columns: 96px minmax(72px, 130px) minmax(0, 1fr) auto 72px; column-gap: 12px; }
+  /* Hora "08/12 14:03": 11 caracteres de mono pedem 80 px (72 cortava). */
+  .crate-tidal-row { grid-template-columns: 96px minmax(72px, 130px) minmax(0, 1fr) auto 80px; column-gap: 12px; }
 }
 @container crate (max-width: 759.98px) {
   .crate-tidal-row {
@@ -5919,9 +5976,12 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
 .tdl-results[data-stale="true"] { opacity: 0.55; }
 
 /* linha: capa | texto | marcas | duração | ações */
+/* Marcas e ações com largura fixa: cada linha é uma grade própria, e com
+   `auto` a duração mudava de lugar de linha para linha e pulava quando
+   Baixar virava "Enviando…" e depois a pílula do job. */
 .tdl-row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto 56px auto;
+  grid-template-columns: 40px minmax(0, 1fr) 128px 56px 232px;
   align-items: center; column-gap: 12px;
   width: 100%; min-height: 54px; padding: 7px 10px;
   border: 0; background: transparent; text-align: left;
@@ -5947,7 +6007,10 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
   text-align: right; white-space: nowrap;
 }
 .tdl-num-inline { font-variant-numeric: tabular-nums; }
-.tdl-acts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--fg-5); }
+/* 232 px: pílula do job + Rádio + Baixar numa linha; se a fonte do Tweaks
+   for mais larga, as ações quebram dentro da coluna em vez de invadir a
+   duração. */
+.tdl-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 6px; min-width: 0; color: var(--fg-5); }
 /* Ação secundária da linha (Rádio, Escolher faixas): só no hover e no foco
    (A11). Fica no lugar, invisível, para a linha não pular. */
 .tdl-act--hover { opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-out); }
@@ -5966,7 +6029,7 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
 .tdl-cover[data-size="lg"][data-round="true"] { border-radius: var(--radius-pill); }
 .tdl-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
-.tdl-marks { display: flex; align-items: center; gap: 8px; justify-self: end; }
+.tdl-marks { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .tdl-owned {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: var(--fs-small); color: var(--fg-5); white-space: nowrap;
@@ -5989,16 +6052,20 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
 .tdl-title--page { font-size: var(--fs-lead); line-height: 1.25; letter-spacing: -0.01em; }
 .tdl-head .crate-btn .tdl-num { margin-left: 2px; }
 .tdl-more { align-self: flex-start; }
+/* Carregando = só o texto (DESIGN.md, Estado de tela), com a altura
+   reservada para a lista não saltar quando chega. */
 .tdl-placeholder {
-  min-height: 240px; border-radius: var(--radius-lg);
-  background: var(--bg-soft);
+  min-height: 240px;
+  display: grid; place-items: center;
+  font-size: var(--fs-title-lg); font-weight: 500; color: var(--fg-5);
+  animation: state-in var(--dur-med) var(--ease-out);
 }
 
 /* prévia: caixa | capa | texto | marcas | duração */
 .tdl-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .tdl-tools__sp { flex: 1; }
 .tdl-row--pick {
-  grid-template-columns: 18px 40px minmax(0, 1fr) auto 56px;
+  grid-template-columns: 18px 40px minmax(0, 1fr) 128px 56px;
   cursor: pointer;
   /* Arrastar pela coluna das caixas pinta a seleção (B27): sem isso o
      gesto selecionaria o texto das linhas. */
@@ -6010,7 +6077,12 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
   margin: -10px -8px; padding: 10px 8px;
 }
 /* Álbum: o número da faixa no lugar da capa repetida. */
-.tdl-list[data-nocover="true"] .tdl-row--pick { grid-template-columns: 18px 24px minmax(0, 1fr) auto 56px; }
+.tdl-list[data-nocover="true"] .tdl-row--pick { grid-template-columns: 18px 24px minmax(0, 1fr) 128px 56px; }
+@container crate (max-width: 759.98px) {
+  .tdl-row { grid-template-columns: 40px minmax(0, 1fr) auto 48px 168px; }
+  .tdl-row--pick { grid-template-columns: 18px 40px minmax(0, 1fr) auto 48px; }
+  .tdl-list[data-nocover="true"] .tdl-row--pick { grid-template-columns: 18px 24px minmax(0, 1fr) auto 48px; }
+}
 .tdl-pos {
   font-size: var(--fs-small); color: var(--fg-6); text-align: right;
   font-variant-numeric: tabular-nums;
@@ -6035,12 +6107,15 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
 .tdl-foot__err { flex: 1 0 100%; }
 .tdl-foot__parts { color: var(--fg-5); }
 
-.tdl-queue-note { margin: 0; }
+.tdl-queue-note { margin: 0; white-space: normal; }
 .tdl-linkbtn {
   border: 0; padding: 0; background: none; font: inherit;
   color: var(--fg-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
 }
-.tdl-jobtitle { font-size: var(--fs-small); font-weight: 600; color: var(--fg-2); }
+.tdl-jobtitle {
+  font-size: var(--fs-small); font-weight: 600; color: var(--fg-2);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .tdl-jobtitle .tdl-num { margin-left: 6px; }
 
 /* ────────────────────────────────────────────────────────────
