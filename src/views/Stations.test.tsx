@@ -342,16 +342,42 @@ describe("Stations view", () => {
     expect(getByText(/Nova station por clima/).tagName).toBe("BUTTON");
   });
 
-  it("estado loading diz que carrega, sem cartões-fantasma", () => {
+  it("estado loading diz que carrega (depois de 250 ms), sem cartões-fantasma", async () => {
     vi.mocked(tauriApi.libListStations).mockImplementation(
-      () => new Promise((res) => setTimeout(() => res([]), 200)),
+      () => new Promise((res) => setTimeout(() => res([]), 700)),
     );
     onTestFinished(() => {
       vi.mocked(tauriApi.libListStations).mockImplementation(async () => []);
     });
     const { container } = render(() => <Stations />);
-    expect(container.querySelector(".st-loading")!.textContent).toBe("Carregando stations…");
+    // Leitura rápida não pisca o texto: nada antes do atraso.
+    expect(container.querySelector('.coll > .empty-block[data-tone="carregando"]')).toBeNull();
+    await waitFor(() => {
+      expect(container.querySelector('.coll > .empty-block[data-tone="carregando"]')!.textContent).toContain("Carregando stations…");
+    });
     expect(container.querySelectorAll(".st-card").length).toBe(0);
+    expect(container.querySelector(".st-empty")).toBeNull();
+  });
+
+  it("falha ao ler as stations vira o tom de erro com Tentar de novo, não o vazio", async () => {
+    vi.mocked(tauriApi.libListStations).mockImplementationOnce(async () => { throw new Error("qdrant fora"); });
+    const { container, getByText } = render(() => <Stations />);
+    await waitFor(() => expect(container.querySelector('.coll > .empty-block[data-tone="erro"]')).toBeTruthy());
+    expect(container.querySelector(".st-empty")).toBeNull();
+    fireEvent.click(getByText("Tentar de novo"));
+    await waitFor(() => expect(container.querySelector(".st-empty")).toBeTruthy());
+  });
+
+  it("sem faixa tocando, 'Nova a partir da faixa atual' fica desabilitado e diz por quê", async () => {
+    vi.mocked(tauriApi.libListStations).mockImplementation(async () => MOCK_STATIONS);
+    onTestFinished(() => {
+      vi.mocked(tauriApi.libListStations).mockImplementation(async () => []);
+    });
+    setQueue([], 0);
+    const { findByText } = render(() => <Stations />);
+    const btn = (await findByText("Nova a partir da faixa atual")) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    expect(btn.title).toContain("semente");
   });
 
   it("0.5 empty-state nao tem o botao de tocar station", async () => {
@@ -408,6 +434,23 @@ describe("Resume station inicia playback (fix: tracks eram descartadas)", () => 
     // restaura defaults da factory (clearAllMocks nao remove mockResolvedValue)
     vi.mocked(tauriApi.libListStations).mockImplementation(async () => []);
     vi.mocked(tauriApi.libPlayStation).mockImplementation(async () => []);
+  });
+
+  it("a station que tocou fica marcada no ar (destaque e card); tocar outra coisa apaga a marca", async () => {
+    vi.mocked(tauriApi.libListStations).mockImplementation(async () => MOCK_STATIONS);
+    vi.mocked(tauriApi.libPlayStation).mockImplementation(async () => STATION_TRACKS as any);
+    setQueue([], 0);
+    const { container } = render(() => <Stations />);
+    await waitFor(() => expect(container.querySelectorAll(".st-card").length).toBe(5));
+    expect(container.querySelector(".is-active")).toBeNull();
+    const card = container.querySelectorAll<HTMLElement>(".st-card")[0];
+    fireEvent.click(card.querySelector(".st-card__play")!);
+    await waitFor(() => expect(card.classList.contains("is-active")).toBe(true));
+    expect(card.querySelector(".st-card__now")).toBeTruthy();
+    expect(container.querySelector(".st-feature")!.classList.contains("is-active")).toBe(false);
+    // Fila de outra origem (álbum): a station sai do ar.
+    setQueue(STATION_TRACKS as any, 0, "curated", { kind: "album", name: "X" });
+    await waitFor(() => expect(card.classList.contains("is-active")).toBe(false));
   });
 
   it("coloca as tracks retornadas na fila com scope curated e toca a primeira", async () => {
@@ -607,8 +650,8 @@ describe("Criacao de mood station", () => {
   });
 
   it("abre o painel e lista chips de mood/activity do vocabulario mockado", async () => {
-    const { getByText, container } = render(() => <Stations />);
-    fireEvent.click(getByText(/Nova station por clima/));
+    const { getByText, findByText, container } = render(() => <Stations />);
+    fireEvent.click(await findByText(/Nova station por clima/));
     await waitFor(() => {
       expect(container.querySelector(".st-mood-create")).toBeTruthy();
     });
@@ -620,8 +663,8 @@ describe("Criacao de mood station", () => {
   });
 
   it("chips expõem seleção e os campos têm rótulo (estsig-2)", async () => {
-    const { getByText, container } = render(() => <Stations />);
-    fireEvent.click(getByText(/Nova station por clima/));
+    const { getByText, findByText, container } = render(() => <Stations />);
+    fireEvent.click(await findByText(/Nova station por clima/));
     await waitFor(() => {
       expect(container.querySelector(".st-mood-create")).toBeTruthy();
     });
@@ -634,8 +677,8 @@ describe("Criacao de mood station", () => {
   });
 
   it("botao de criar fica desabilitado sem nenhum chip selecionado", async () => {
-    const { getByText, container } = render(() => <Stations />);
-    fireEvent.click(getByText(/Nova station por clima/));
+    const { getByText, findByText, container } = render(() => <Stations />);
+    fireEvent.click(await findByText(/Nova station por clima/));
     await waitFor(() => {
       expect(container.querySelector(".st-mood-create")).toBeTruthy();
     });
@@ -645,8 +688,8 @@ describe("Criacao de mood station", () => {
 
   it("selecionar 2 chips habilita o botao e chama libCreateStation com kind mood e query com os tokens", async () => {
     vi.mocked(tauriApi.libListStations).mockImplementation(async () => []);
-    const { getByText, container } = render(() => <Stations />);
-    fireEvent.click(getByText(/Nova station por clima/));
+    const { getByText, findByText, container } = render(() => <Stations />);
+    fireEvent.click(await findByText(/Nova station por clima/));
     await waitFor(() => {
       expect(container.querySelector(".st-mood-create")).toBeTruthy();
     });
@@ -670,8 +713,8 @@ describe("Criacao de mood station", () => {
     // nao bate e os tokens soltos "funk"/"soul" caem no ramo errado
     // (single-token "funk" seta genero pra "Funk Brasileiro" por engano).
     vi.mocked(tauriApi.libListStations).mockImplementation(async () => []);
-    const { getByText, container } = render(() => <Stations />);
-    fireEvent.click(getByText(/Nova station por clima/));
+    const { getByText, findByText, container } = render(() => <Stations />);
+    fireEvent.click(await findByText(/Nova station por clima/));
     await waitFor(() => {
       expect(container.querySelector(".st-mood-create")).toBeTruthy();
     });

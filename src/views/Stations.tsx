@@ -4,11 +4,14 @@
    Destaque (a station mais tocada: lib_list_stations ordena por played
    desc) com título, CTA e o retrato da station: as capas das faixas-
    semente em leque (seed) ou as palavras do clima (mood). O destaque
-   sai da grade logo abaixo, que lista as demais. Nada aqui afirma que
-   uma station esta tocando: a tela nao consulta isso.
+   sai da grade logo abaixo, que lista as demais. A station no ar é a da
+   rodada atual (radioSession) enquanto a fila do player for de station;
+   ela leva o acento, e a que está abrindo diz "abrindo…".
    ============================================================ */
 
 import { createResource, createSignal, For, onCleanup, Show } from "solid-js";
+import { EmptyState } from "../components/EmptyState";
+import { peek, settle } from "../lib/loaded";
 import { createEnterWindow } from "../lib/motion";
 import { Icon, ICONS } from "../components/Icon";
 import {
@@ -24,7 +27,7 @@ import {
 } from "../tauri";
 import { player, setQueue } from "../store/player";
 import { playTrack } from "../components/PlayerBar";
-import { startRadioSession, registerSeen } from "../store/radioSession";
+import { startRadioSession, registerSeen, currentSession } from "../store/radioSession";
 import { plural, relTime } from "../lib/format";
 import { failNotice } from "../lib/failNotice";
 import { activityLabel, moodLabel, queryWordLabel } from "../lib/moodLabels";
@@ -37,6 +40,10 @@ import { RadioExcluded } from "../components/RadioExcluded";
 // clique; 8 é o mesmo espelho de UX que o modo radio/shuffle já tem hoje
 // via prefetchRadio.
 const STATION_INITIAL_BATCH = 8;
+
+/** O "Carregando" só aparece se a lista demorar mais que isto: na volta à
+    tela a leitura costuma responder antes e o texto piscava por um quadro. */
+const LOADING_DELAY_MS = 250;
 
 // ── Tipo de tone ─────────────────────────────────────────────────
 type Tone =
@@ -201,7 +208,15 @@ export function SeedMosaic(props: { station: Station }) {
                     </span>
                   }
                 >
-                  {(u) => <img src={u()} alt={label()} loading="lazy" decoding="async" />}
+                  {(u) => (
+                    <img
+                      src={u()}
+                      alt={label()}
+                      loading="lazy"
+                      decoding="async"
+                      onLoad={(e) => e.currentTarget.setAttribute("data-loaded", "")}
+                    />
+                  )}
                 </Show>
               </li>
             );
@@ -231,6 +246,10 @@ function FeatureCard(props: {
   station: Station;
   onResume: (id: string) => void;
   onDelete?: (id: string) => void;
+  /** Esta station está no ar (rodada atual do player). */
+  active?: boolean;
+  /** O clique em tocar ainda espera o lote. */
+  busy?: boolean;
 }) {
   // A dica some quando só repete o nome (ou o clima, que já aparece ao lado).
   const hint = () => {
@@ -238,7 +257,7 @@ function FeatureCard(props: {
     return repeatsName(d, props.station.name, props.station.query) ? null : d;
   };
   return (
-    <section class="st-feature">
+    <section class="st-feature" classList={{ "is-active": !!props.active }}>
       {/* Fora da grade, o destaque é o único lugar de apagar esta station. */}
       <DeleteStationButton
         station={props.station}
@@ -246,8 +265,18 @@ function FeatureCard(props: {
         class="st-feature__delete"
       />
       <div>
-        <Show when={props.station.stats.played > 0}>
-          <div class="st-feature__eyebrow">Mais tocada</div>
+        <Show
+          when={props.active}
+          fallback={
+            <Show when={props.station.stats.played > 0}>
+              <div class="st-feature__eyebrow">Mais tocada</div>
+            </Show>
+          }
+        >
+          <div class="st-feature__eyebrow">
+            <span class="dot" classList={{ "dot--idle": !player.isPlaying }} />
+            {player.isPlaying ? "Tocando agora" : "Pausada"}
+          </div>
         </Show>
         <h2 class="st-feature__title">{props.station.name}</h2>
         <Show when={hint()}>
@@ -256,11 +285,13 @@ function FeatureCard(props: {
         <button
           class="st-feature__cta"
           type="button"
+          aria-busy={props.busy ? "true" : undefined}
+          disabled={props.busy}
           onClick={() => props.onResume(props.station.id)}
         >
           {/* @ts-ignore */}
           <iconify-icon icon="lucide:play" noobserver />
-          Tocar station
+          {props.busy ? "Abrindo…" : props.active ? "Recomeçar station" : "Tocar station"}
         </button>
       </div>
       <div class="st-feature__visual">
@@ -281,6 +312,8 @@ export function StationCard(props: {
   station: Station;
   onResume: (id: string) => void;
   onDelete?: (id: string) => void;
+  active?: boolean;
+  busy?: boolean;
 }) {
   // Sem destructuring de props (quebra reatividade no Solid): station pode
   // trocar sob a mesma row.
@@ -298,7 +331,7 @@ export function StationCard(props: {
   // são apresentacionais (o Orca não anunciava o apagar). O ::after do botão
   // estende a área de clique ao card inteiro (extractor-lab.css).
   return (
-    <div class="st-card">
+    <div class="st-card" classList={{ "is-active": !!props.active, "is-busy": !!props.busy }}>
       <DeleteStationButton station={props.station} onDelete={props.onDelete} />
       <div class="st-card__top">
         <div class={`st-card__cover ${props.station.tone}`}>
@@ -310,6 +343,7 @@ export function StationCard(props: {
             type="button"
             class="st-card__name st-card__play"
             aria-label={`Tocar station ${props.station.name}`}
+            aria-busy={props.busy ? "true" : undefined}
             title={props.station.name}
             onClick={() => props.onResume(props.station.id)}
           >
@@ -324,6 +358,9 @@ export function StationCard(props: {
         <p class="st-card__desc">{desc()}</p>
       </Show>
       <div class="st-card__stats">
+        <Show when={props.busy || props.active}>
+          <span class="st-card__now">{props.busy ? "abrindo…" : player.isPlaying ? "tocando" : "pausada"}</span>
+        </Show>
         <span>{plural(props.station.stats.played, "reprodução", "reproduções")}</span>
         {/* match_avg é declarado mas nunca escrito pelo backend: sem slot
             vazio enquanto não houver valor. */}
@@ -467,8 +504,25 @@ function MoodStationCreator(props: { onCreated: () => void }) {
 }
 
 // ── View principal ───────────────────────────────────────────────
+const NO_SEED_TIP = "Toque uma faixa para usá-la como semente";
 export default function Stations() {
-  const [stations, { refetch }] = createResource(libListStations);
+  // Leitura por settle + peek (regra de tela): falha do índice vira o tom de
+  // erro com [Tentar de novo], nunca a tela derrubada nem "nenhuma station".
+  const [res, { refetch }] = createResource(() => settle(libListStations()));
+  const loaded = () => peek(res);
+  /** A lista lida; null enquanto carrega ou se falhou (na recarga, a anterior). */
+  const list = (): Station[] | null => { const l = loaded(); return l?.ok ? l.data : null; };
+  const failed = () => { const l = loaded(); return !!l && !l.ok; };
+  const [slow, setSlow] = createSignal(false);
+  const slowTimer = setTimeout(() => setSlow(true), LOADING_DELAY_MS);
+  onCleanup(() => clearTimeout(slowTimer));
+  // Station no ar: a da rodada atual, enquanto a fila do player for de
+  // station (ler o queueSource é o que torna isto reativo; a rodada em si
+  // não é sinal). Tocar outra coisa troca a origem e apaga a marca.
+  const activeId = () =>
+    player.queueSource?.kind === "station" ? currentSession().stationId : null;
+  // Station cujo lote ainda não chegou (o clique não fica mudo até tocar).
+  const [startingId, setStartingId] = createSignal<string | null>(null);
   // Cards escalonam só na entrada da vista: o refetch depois de tocar recria
   // todos (For por referência) e não pode fazê-los subir de novo.
   const entering = createEnterWindow();
@@ -479,6 +533,8 @@ export default function Stations() {
   >(null);
 
   async function handleResume(id: string) {
+    if (startingId() === id) return;
+    setStartingId(id);
     try {
       // Fase 2 do session-awareness: inicia a rodada (contextId novo,
       // seen/skipped zerados) ANTES de buscar o lote — startRadioSession
@@ -493,7 +549,7 @@ export default function Stations() {
         // source "station": continuações (auto-advance/skip) logam
         // origin="station" — régua e behavioral_signals dependem disso.
         // O nome alimenta o tooltip do chip de origem da PlayerBar.
-        const name = stations()?.find((s) => s.id === id)?.name;
+        const name = list()?.find((s) => s.id === id)?.name;
         setQueue(tracks, 0, "curated", { kind: "station", name });
         registerSeen(tracks.map((t) => t.id));
         playTrack(tracks[0], "station", contextId);
@@ -501,7 +557,7 @@ export default function Stations() {
       } else {
         // Nada para tocar: conta as sementes que sobraram no acervo para o
         // aviso dizer o motivo provável (mood não tem sementes: total 0).
-        const st = stations()?.find((s) => s.id === id);
+        const st = list()?.find((s) => s.id === id);
         const seeds = st?.kind === "seed" ? st.seed_track_ids : [];
         let found = 0;
         if (seeds.length > 0) {
@@ -513,6 +569,8 @@ export default function Stations() {
       refetch();
     } catch (err) {
       failNotice("Não consegui tocar a station.", err, () => { void handleResume(id); });
+    } finally {
+      setStartingId(null);
     }
   }
 
@@ -558,12 +616,12 @@ export default function Stations() {
           </p>
         </div>
         <div class="view__stats">
-          {/* stations.latest mantém o último valor durante o refetch (play,
-              criar, apagar): o número não pisca "—" a cada ação. */}
-          <Show when={stations.latest} fallback={<span>—</span>}>
-            {(list) => (
+          {/* peek mantém o último valor durante o refetch (play, criar,
+              apagar): o número não pisca "—" a cada ação. */}
+          <Show when={list()} fallback={<span>—</span>}>
+            {(l) => (
               <span>
-                <b>{list().length}</b> {list().length === 1 ? "station" : "stations"}
+                <b>{l().length}</b> {l().length === 1 ? "station" : "stations"}
               </span>
             )}
           </Show>
@@ -609,74 +667,101 @@ export default function Stations() {
 
         {/* ── Feature station ──────────────────────────── */}
         <Show
-          when={(stations()?.length ?? 0) > 0}
+          when={(list()?.length ?? 0) > 0}
           fallback={
             <Show
-              when={!stations.loading}
-              fallback={<p class="st-loading" role="status">Carregando stations…</p>}
+              when={loaded()}
+              fallback={
+                <Show when={slow()}>
+                  <EmptyState tone="carregando" title="Carregando stations…" />
+                </Show>
+              }
             >
-              {/* Vazio de verdade (A12): diz o que é uma station e entrega as
-                  duas formas de criar, sem cartões-fantasma nem chips falsos. */}
-              <section class="st-empty">
-                <h2 class="st-empty__title">Nenhuma station ainda</h2>
-                <p class="st-empty__hint">
-                  Uma station toca o que soa parecido com uma faixa ou com um clima, e
-                  aprende com o que você pula.
-                </p>
-                <div class="st-empty__actions">
-                  <button
-                    type="button"
-                    class="st-empty__btn st-empty__btn--primary"
-                    disabled={!player.currentTrack}
-                    title={player.currentTrack ? undefined : "Toque uma faixa para usá-la como semente"}
-                    onClick={handleNewFromCurrent}
-                  >
-                    <Show when={player.currentTrack} fallback="Criar a partir da faixa atual">
-                      {(t) => <>Criar a partir de “{t().title}”</>}
-                    </Show>
-                  </button>
-                  <button
-                    type="button"
-                    class="st-empty__btn"
-                    aria-expanded={moodPanelOpen() ? "true" : "false"}
-                    onClick={() => setMoodPanelOpen((v) => !v)}
-                  >
-                    Nova station por clima
-                  </button>
-                </div>
-              </section>
+              <Show
+                when={!failed()}
+                fallback={
+                  <EmptyState
+                    tone="erro"
+                    title="Não consegui ler as stations."
+                    text="O índice não respondeu a tempo. As stations continuam salvas."
+                    actions={[{ label: "Tentar de novo", onClick: () => void refetch(), icon: ICONS.refresh }]}
+                  />
+                }
+              >
+                {/* Vazio de verdade (A12): diz o que é uma station e entrega as
+                    duas formas de criar, sem cartões-fantasma nem chips falsos. */}
+                <section class="st-empty">
+                  <h2 class="st-empty__title">Nenhuma station ainda</h2>
+                  <p class="st-empty__hint">
+                    Uma station toca o que soa parecido com uma faixa ou com um clima, e
+                    aprende com o que você pula.
+                  </p>
+                  <div class="st-empty__actions">
+                    <button
+                      type="button"
+                      class="st-empty__btn st-empty__btn--primary"
+                      disabled={!player.currentTrack}
+                      title={player.currentTrack ? undefined : NO_SEED_TIP}
+                      onClick={handleNewFromCurrent}
+                    >
+                      <Show when={player.currentTrack} fallback="Criar a partir da faixa atual">
+                        {(t) => <>Criar a partir de “{t().title}”</>}
+                      </Show>
+                    </button>
+                    <button
+                      type="button"
+                      class="st-empty__btn"
+                      aria-expanded={moodPanelOpen() ? "true" : "false"}
+                      onClick={() => setMoodPanelOpen((v) => !v)}
+                    >
+                      Nova station por clima
+                    </button>
+                  </div>
+                </section>
+              </Show>
             </Show>
           }
         >
           <FeatureCard
-            station={stations()![0]}
+            station={list()![0]}
             onResume={handleResume}
             onDelete={handleDelete}
+            active={activeId() === list()![0].id}
+            busy={startingId() === list()![0].id}
           />
         </Show>
 
         {/* ── Grid de stations ────────────────────────── */}
-        <section>
-          <div class="section__head">
-            <h2 class="section__title">Todas as stations</h2>
-            <div style={{ display: "flex", gap: "16px" }}>
-              <button
-                type="button"
-                class="section__action"
-                onClick={handleNewFromCurrent}
-              >
-                Nova a partir da faixa atual
-              </button>
-              <button
-                type="button"
-                class="section__action"
-                aria-expanded={moodPanelOpen() ? "true" : "false"}
-                onClick={() => setMoodPanelOpen((v) => !v)}
-              >
-                {moodPanelOpen() ? "Fechar" : "Nova station por clima"}
-              </button>
+        {/* Sem nenhuma station o cabeçalho sai: o vazio acima já traz as duas
+            formas de criar, e o painel de clima abre aqui embaixo dele. Com
+            só o destaque, sai o título (não há "todas" para listar). */}
+        <section class="st-all">
+          <Show when={(list()?.length ?? 0) > 0}>
+            <div class="section__head">
+              <Show when={(list()?.length ?? 0) > 1}>
+                <h2 class="section__title">Todas as stations</h2>
+              </Show>
+              <div class="st-all__actions">
+                <button
+                  type="button"
+                  class="section__action"
+                  disabled={!player.currentTrack}
+                  title={player.currentTrack ? undefined : NO_SEED_TIP}
+                  onClick={handleNewFromCurrent}
+                >
+                  Nova a partir da faixa atual
+                </button>
+                <button
+                  type="button"
+                  class="section__action"
+                  aria-expanded={moodPanelOpen() ? "true" : "false"}
+                  onClick={() => setMoodPanelOpen((v) => !v)}
+                >
+                  {moodPanelOpen() ? "Fechar" : "Nova station por clima"}
+                </button>
+              </div>
             </div>
-          </div>
+          </Show>
           <Show when={moodPanelOpen()}>
             <MoodStationCreator
               onCreated={() => {
@@ -685,24 +770,26 @@ export default function Stations() {
               }}
             />
           </Show>
-          <div class="st-grid" data-enter={entering() ? "" : undefined}>
-            <Show when={(stations()?.length ?? 0) > 0}>
+          <Show when={(list()?.length ?? 0) > 1}>
+            <div class="st-grid" data-enter={entering() ? "" : undefined}>
               {/* A primeira já está no destaque: a grade lista as demais. */}
-              <For each={stations()!.slice(1)}>
+              <For each={list()!.slice(1)}>
                 {(s) => (
                   <StationCard
                     station={s}
                     onResume={handleResume}
                     onDelete={handleDelete}
+                    active={activeId() === s.id}
+                    busy={startingId() === s.id}
                   />
                 )}
               </For>
-            </Show>
-          </div>
+            </div>
+          </Show>
         </section>
 
         {/* ── Fora do rádio (B9): o que o autoplay e as stations não tocam ── */}
-        <RadioExcluded stationName={(id) => stations.latest?.find((s) => s.id === id)?.name} />
+        <RadioExcluded stationName={(id) => list()?.find((s) => s.id === id)?.name} />
       </div>
     </article>
   );

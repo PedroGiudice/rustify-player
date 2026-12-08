@@ -693,7 +693,7 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
    Stations (cards; só na janela de entrada da vista, data-enter, porque o
    refetch depois de tocar recria os cards e não pode reescalonar). */
 .hero-grid > .hero-tile,
-.st-grid[data-enter] > .st-card:not(.st-card--ph) { animation: rise-in var(--dur-enter) var(--ease-out) backwards; }
+.st-grid[data-enter] > .st-card { animation: rise-in var(--dur-enter) var(--ease-out) backwards; }
 :is(.hero-grid, .st-grid) > :nth-child(2) { animation-delay: var(--stagger-step); }
 :is(.hero-grid, .st-grid) > :nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
 :is(.hero-grid, .st-grid) > :nth-child(4) { animation-delay: calc(var(--stagger-step) * 3); }
@@ -860,6 +860,9 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
 }
 .hero-tile:hover { border-color: var(--fg-8); box-shadow: var(--shadow-hairline); }
 .hero-tile--feature { background: var(--bg-soft); min-height: 160px; }
+/* Sem faixa no player e sem histórico o destaque É o aleatório: ocupa o
+   lugar do card de aleatório, que repetiria o mesmo convite ao lado. */
+.hero-tile--wide { grid-column: span 2; }
 
 /* Cover do track atual como background com zoom + overlay pra texto legivel. */
 .hero-tile__bg {
@@ -870,6 +873,13 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
   background-repeat: no-repeat;
   filter: blur(2px) brightness(0.75);
   transform: scale(1.12);
+  /* Recorte próprio, no contorno interno do card (raio menos a borda de
+     1 px), em coordenadas de antes do scale(1.12): 5,36% de cada lado e o
+     raio dividido por 1,12. O overflow arredondado do card não recorta com
+     segurança uma camada com filter + transform no WebKitGTK (o canto vaza
+     quadrado, com a franja clara do blur); o clip-path vem depois do
+     filter, então a borda do desfoque também sai. */
+  clip-path: inset(5.36% round calc((var(--radius-xl) - 1px) / 1.12));
   z-index: 0;
   pointer-events: none;
 }
@@ -895,6 +905,7 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
    escuros e sumia no botao. */
 .hero-tile--has-cover .hero-tile__cta    { background: var(--on-scrim); color: #111111; }
 .hero-tile--has-cover .hero-tile__eyebrow .dot { box-shadow: 0 0 0 4px color-mix(in srgb, var(--on-scrim) 18%, transparent); }
+.hero-tile--has-cover .hero-tile__eyebrow .dot--idle { background: color-mix(in srgb, var(--on-scrim) 45%, transparent); box-shadow: none; }
 .hero-tile__eyebrow {
   font-size: var(--fs-label); font-weight: var(--label-weight);
   letter-spacing: var(--label-tracking); text-transform: uppercase;
@@ -906,10 +917,20 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
   background: var(--blue-ring);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue-ring) calc(var(--halo-alpha) * 80%), transparent);
 }
+/* Pausado: o ponto fica, apagado e sem halo (o halo é de estado ao vivo). */
+.hero-tile__eyebrow .dot--idle { background: var(--fg-7); box-shadow: none; }
+/* Título em até 2 linhas (o title do h2 traz o texto inteiro), livre do CTA
+   do canto: título longo empurrava a altura do card e passava por baixo do
+   botão de tocar. */
 .hero-tile__title {
   font-size: var(--fs-lead); font-weight: 600;
   letter-spacing: -0.015em; color: var(--fg-1);
   margin: 4px 0 0; line-height: 1.25;
+  align-self: stretch;
+  padding-right: 34px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .hero-tile__sub {
   font-family: var(--font-mono); font-size: var(--fs-label); color: var(--fg-5);
@@ -923,12 +944,6 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
   align-self: stretch;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.hero-tile--discovery .hero-tile__title {
-  align-self: stretch;
-  padding-right: 34px; /* não passa por baixo do CTA */
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 .hero-tile__cta {
   position: absolute; top: 16px; right: 16px;
   width: 26px; height: 26px;
@@ -937,7 +952,8 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
   display: grid; place-items: center;
   opacity: 0; transition: opacity var(--dur-base) var(--ease-out);
 }
-.hero-tile:hover .hero-tile__cta { opacity: 1; }
+.hero-tile:hover .hero-tile__cta,
+.hero-tile:focus-visible .hero-tile__cta { opacity: 1; }
 .hero-tile__cta iconify-icon { width: 12px; height: 12px; }
 
 /* Vidro barato (o mesmo da .tracks): tom + alpha, sem backdrop-filter, para
@@ -992,6 +1008,17 @@ button.section__action { background: none; border: 0; padding: 0; }
 .home-arrivals__text { flex: 1; min-width: 0; }
 .home-arrivals__go { color: var(--fg-5); font-weight: 500; }
 .row-list__rows { display: flex; flex-direction: column; }
+/* Álbuns da Home no mesmo vidro das listas acima: o título da seção, o
+   "Ver todos" e o nome dos discos ficavam soltos sobre o fundo animado,
+   onde uma mancha clara apagava o texto. Sem overflow: hidden, para o
+   levantar da capa e o anel de foco do card não serem recortados. */
+.home-albums {
+  background: rgba(var(--glass-tint), calc(var(--glass-alpha) - 0.07));
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-xl);
+  padding: 12px 12px 16px;
+}
+.home-albums > .section__head { margin-bottom: 12px; }
 .row-list .row:last-child { border-bottom: 0; }
 .row {
   display: grid;
@@ -3673,8 +3700,6 @@ html { --glow: 0; }
   gap: 24px;
   align-items: center;
 }
-/* Estado vazio: só a coluna de texto, sem retrato. */
-.st-feature--solo { grid-template-columns: minmax(0, 1fr); }
 .st-feature__eyebrow {
   font-size: var(--fs-label); font-weight: var(--label-weight);
   letter-spacing: var(--label-tracking); text-transform: uppercase;
@@ -3682,6 +3707,16 @@ html { --glow: 0; }
   display: flex; align-items: center; gap: 7px;
   margin-bottom: 8px;
 }
+/* Station no ar: o mesmo ponto do destaque da Home (aceso tocando, apagado
+   pausado) e a borda em acento, o mesmo par da faixa atual na lista. */
+.st-feature__eyebrow .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--blue-ring);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue-ring) calc(var(--halo-alpha) * 80%), transparent);
+}
+.st-feature__eyebrow .dot--idle { background: var(--fg-7); box-shadow: none; }
+.st-feature.is-active,
+.st-card.is-active { border-color: color-mix(in srgb, var(--blue-ring) 55%, var(--line-2)); }
 /* Stations vazia (A12): sem ponto pulsante, chips falsos nem cartões-
    fantasma. Título, uma frase do que é uma station e as duas formas de
    criar. */
@@ -3728,7 +3763,6 @@ html { --glow: 0; }
 .st-empty__btn:disabled { cursor: not-allowed; opacity: var(--disabled-opacity); }
 .st-empty__btn:focus-visible,
 .st-noplay__dismiss:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
-.st-loading { font-size: var(--fs-body); color: var(--fg-5); margin: 4px 0; }
 /* Station que não achou faixas: aviso com a saída (apagar). */
 .st-noplay {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
@@ -3757,6 +3791,14 @@ html { --glow: 0; }
 }
 /* Sem dica (repetiria o nome), o CTA não cola no título. */
 .st-feature__title + .st-feature__cta { margin-top: 8px; }
+.st-feature__hint {
+  font-size: var(--fs-body);
+  color: var(--fg-5);
+  margin: 0 0 14px;
+  max-width: 50ch;
+  line-height: 1.5;
+}
+.st-feature__cta { margin-top: 8px; }
 .st-feature__hint {
   font-size: var(--fs-body);
   color: var(--fg-5);
@@ -3805,7 +3847,8 @@ html { --glow: 0; }
   border: 0;
   cursor: pointer;
 }
-.st-feature__cta:hover { background: var(--fg-2); }
+.st-feature__cta:hover:not(:disabled) { background: var(--fg-2); }
+.st-feature__cta[aria-busy="true"] { cursor: progress; opacity: 0.8; }
 .st-feature__cta iconify-icon { width: 12px; height: 12px; }
 /* Retrato da station: capas das faixas-semente em leque (seed) ou as
    palavras do clima (mood). Sem moldura própria: já está dentro do card. */
@@ -3844,7 +3887,11 @@ html { --glow: 0; }
   height: 100%;
   object-fit: cover;
   display: block;
+  opacity: 0;
 }
+/* A capa assenta por opacidade quando chega, como nas grades: a vaga já
+   ocupa o lugar com o tom da station, e a imagem não estala por cima. */
+.st-fan__item img[data-loaded] { opacity: 1; animation: state-in var(--dur-med) var(--ease-out); }
 .st-fan__ph {
   width: 100%;
   height: 100%;
@@ -3935,6 +3982,18 @@ html { --glow: 0; }
 /* Fora do rádio (B9, RadioExcluded): o que o autoplay e as stations não
    tocam. Linha estática (não toca ao clicar): capa, título, artista, o
    motivo em números numa terceira linha e a ação à direita. */
+/* A seção inteira é o vidro (cabeçalho, nota e linhas), como as listas da
+   Home: título, dica e nota ficavam soltos sobre o fundo animado. */
+.rx {
+  background: rgba(var(--glass-tint), calc(var(--glass-alpha) - 0.07));
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+.rx > .section__head { padding: 12px 12px 0; margin-bottom: 8px; }
+.rx > .rx__note { padding: 0 12px; margin-bottom: 12px; }
+.rx > .empty-block { margin: 0 12px 12px; }
+.rx__rows { border-top: 1px solid var(--line-3); }
 .rx__count { font-variant-numeric: tabular-nums; }
 .rx__note { margin: 0 0 12px; font-size: var(--fs-title-sm); line-height: 1.45; color: var(--fg-5); }
 .rx-row {
@@ -3954,6 +4013,19 @@ html { --glow: 0; }
 }
 .rx-row__return { height: 32px; padding: 0 12px; flex: none; }
 
+/* "Todas as stations": o cabeçalho ficava solto sobre o fundo animado
+   (rótulo de 11 px em carbono 5 some numa mancha clara). Faixa de vidro,
+   a mesma da lista da Home, com o rótulo à esquerda e as ações à direita. */
+.st-all > .section__head {
+  align-items: center;
+  padding: 8px 12px;
+  background: rgba(var(--glass-tint), calc(var(--glass-alpha) - 0.07));
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-xl);
+}
+.st-all__actions { display: flex; gap: 16px; margin-left: auto; }
+.st-all .section__action:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
+.st-all .section__action:disabled:hover { color: var(--fg-5); }
 /* Station grid */
 .st-grid {
   display: grid;
@@ -4049,6 +4121,9 @@ html { --glow: 0; }
 .st-card__stats > span + span::before {
   content: '·'; margin: 0 7px; color: var(--fg-7);
 }
+.st-card__now { color: var(--blue-fg); font-weight: 600; }
+.st-card.is-busy { cursor: progress; }
+.st-card.is-busy .st-card__now { color: var(--fg-5); font-weight: 400; }
 .st-card__delete {
   position: absolute;
   /* Acima do ::after do .st-card__play, que cobre o card inteiro. */

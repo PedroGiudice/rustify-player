@@ -78,7 +78,7 @@ export function RadioExcluded(props: RadioExcludedProps) {
                   when={list().tracks.length > 0}
                   fallback={<p class="rx__note">Nada fora do rádio. Pelo menu de uma faixa dá para tirá-la.</p>}
                 >
-                  <div class="row-list">
+                  <div class="rx__rows">
                     <For each={list().tracks}>
                       {(t) => <ExcludedRow track={t} stationName={props.stationName} />}
                     </For>

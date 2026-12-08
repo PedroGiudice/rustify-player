@@ -32,7 +32,7 @@ import { CoverArt } from "../components/CoverArt";
 import { TrackRowList } from "../components/TrackRowList";
 import { EmptyState } from "../components/EmptyState";
 import { fmtDur, relTime } from "../lib/format";
-import { shuffleAll } from "../lib/quickPlay";
+import { playAlone, shuffleAll } from "../lib/quickPlay";
 import { peek, settle } from "../lib/loaded";
 import { plural } from "../lib/count";
 import { fmtInt } from "../lib/format";
@@ -48,6 +48,10 @@ const SHELF_ROWS = 6;
 /** "Chegou esta semana": linhas antes do "Mostrar todas" e teto do pedido. */
 const ARRIVALS_ROWS = 8;
 const ARRIVALS_MAX = 200;
+/** O "Carregando" só aparece se a leitura passar disto: na volta à Home
+    os cinco pedidos costumam responder antes, e o texto piscava por um
+    quadro entre a entrada da vista e o conteúdo. */
+const LOADING_DELAY_MS = 250;
 
 /** "1 faixa", "12 faixas" (com separador de milhar). */
 function faixas(n: number): string {
@@ -80,6 +84,9 @@ export default function Home() {
     return { snap, recent, albums, recs, arrivals };
   });
   const data = () => peek(res);
+  const [slow, setSlow] = createSignal(false);
+  const slowTimer = setTimeout(() => setSlow(true), LOADING_DELAY_MS);
+  onCleanup(() => clearTimeout(slowTimer));
   const snap = () => { const s = data()?.snap; return s?.ok ? s.data : null; };
   const recent = (): Track[] => { const r = data()?.recent; return r?.ok ? r.data : []; };
   const recs = (): Recommendations => { const r = data()?.recs; return r?.ok ? r.data : EMPTY_RECS; };
@@ -133,6 +140,44 @@ export default function Home() {
     return player.isPlaying ? `${pos} de ${dur}` : `parou em ${pos} de ${dur}`;
   };
 
+  // Destaque do hero: o player manda; vazio, a última do histórico; sem
+  // histórico, o aleatório.
+  type FeatureMode = "player" | "history" | "shuffle";
+  const lastPlayed = (): Track | null => recent()[0] ?? null;
+  const featureMode = (): FeatureMode =>
+    player.currentTrack ? "player" : lastPlayed() ? "history" : "shuffle";
+  const featureTrack = (): Track | null => player.currentTrack ?? lastPlayed();
+  const featureCover = () => {
+    const t = featureMode() === "shuffle" ? null : featureTrack();
+    return t ? coverUrl(t.album_cover_path) || null : null;
+  };
+  /** "Título · Artista", sem o separador pendurado quando falta o artista. */
+  const trackLine = (t: Track) => [t.title, t.artist_name].filter(Boolean).join(" · ");
+  const featureEyebrow = () => {
+    switch (featureMode()) {
+      case "player": return player.isPlaying ? "Tocando agora" : "Continuar de onde parou";
+      case "history": return "Continuar";
+      default: return "Início rápido";
+    }
+  };
+  const featureTitle = () => {
+    const t = featureMode() === "shuffle" ? null : featureTrack();
+    return t ? trackLine(t) : "Tocar tudo em aleatório";
+  };
+  const featureSub = () => {
+    switch (featureMode()) {
+      case "player": return resumeSub();
+      case "history": return `tocou ${relTime(lastPlayed()!.last_played)}`;
+      default: return libraryCount();
+    }
+  };
+  function featureClick() {
+    const mode = featureMode();
+    if (mode === "player") navigate("/now-playing");
+    else if (mode === "history") playAlone(lastPlayed()!);
+    else void shuffleAll();
+  }
+
   function playRow(t: Track, all: Track[]) {
     const idx = all.indexOf(t);
     setQueue(all, idx >= 0 ? idx : 0);
@@ -160,7 +205,10 @@ export default function Home() {
       </header>
 
       <div class="view__body">
-        <Show when={data()} fallback={<EmptyState tone="carregando" title="Carregando o acervo…" />}>
+        <Show
+          when={data()}
+          fallback={<Show when={slow()}><EmptyState tone="carregando" title="Carregando o acervo…" /></Show>}
+        >
           <>
             <Show when={failed()}>
               <EmptyState
@@ -172,16 +220,23 @@ export default function Home() {
               />
             </Show>
 
-            {/* Hero */}
+            {/* Hero. O destaque tem três caras: a faixa do player (tocando ou
+                pausada), a última do histórico quando o player está vazio
+                (a sessão expira em 6 h; é o mesmo "Continuar" do play da
+                barra) e, sem histórico, o aleatório, que então ocupa duas
+                colunas: o card de aleatório ao lado repetiria o destaque. */}
             <section>
               <div class="hero-grid">
                 <button
                   class="hero-tile hero-tile--feature"
-                  classList={{ "hero-tile--has-cover": !!(player.currentTrack && coverUrl(player.currentTrack.album_cover_path)) }}
-                  onClick={() => player.currentTrack ? navigate("/now-playing") : shuffleAll()}
+                  classList={{
+                    "hero-tile--has-cover": !!featureCover(),
+                    "hero-tile--wide": featureMode() === "shuffle",
+                  }}
+                  onClick={featureClick}
                 >
-                  {/* Cover do track atual como background com zoom (cover-fit). */}
-                  <Show when={player.currentTrack && coverUrl(player.currentTrack.album_cover_path)}>
+                  {/* Capa da faixa como fundo, com zoom (cover-fit). */}
+                  <Show when={featureCover()}>
                     {(url) => (
                       <div
                         class="hero-tile__bg"
@@ -191,28 +246,26 @@ export default function Home() {
                     )}
                   </Show>
                   <div class="hero-tile__eyebrow">
-                    <span class="dot" />
-                    {player.currentTrack
-                      ? (player.isPlaying ? "Tocando agora" : "Continuar de onde parou")
-                      : "Início rápido"}
+                    {/* O ponto é estado ao vivo: aceso só tocando, apagado
+                        pausado; sem faixa no player não há o que marcar. */}
+                    <Show when={featureMode() === "player"}>
+                      <span class="dot" classList={{ "dot--idle": !player.isPlaying }} />
+                    </Show>
+                    {featureEyebrow()}
                   </div>
-                  <h2 class="hero-tile__title">
-                    {player.currentTrack
-                      ? `${player.currentTrack.title} · ${player.currentTrack.artist_name ?? ""}`
-                      : "Tocar tudo em aleatório"}
-                  </h2>
-                  <div class="hero-tile__sub">
-                    {player.currentTrack ? resumeSub() : libraryCount()}
-                  </div>
+                  <h2 class="hero-tile__title" title={featureTitle()}>{featureTitle()}</h2>
+                  <div class="hero-tile__sub">{featureSub()}</div>
                   <span class="hero-tile__cta"><Icon name={ICONS.play} size={12} /></span>
                 </button>
 
-                <button class="hero-tile" onClick={shuffleAll}>
-                  <div class="hero-tile__eyebrow">Início rápido</div>
-                  <h2 class="hero-tile__title">Tocar tudo em aleatório</h2>
-                  <div class="hero-tile__sub">{libraryCount()}</div>
-                  <span class="hero-tile__cta"><Icon name={ICONS.play} size={12} /></span>
-                </button>
+                <Show when={featureMode() !== "shuffle"}>
+                  <button class="hero-tile" onClick={shuffleAll}>
+                    <div class="hero-tile__eyebrow">Início rápido</div>
+                    <h2 class="hero-tile__title">Tocar tudo em aleatório</h2>
+                    <div class="hero-tile__sub">{libraryCount()}</div>
+                    <span class="hero-tile__cta"><Icon name={ICONS.play} size={12} /></span>
+                  </button>
+                </Show>
 
                 <Show
                   when={pickDiscovery(recs())}
@@ -231,7 +284,7 @@ export default function Home() {
                       {(top) => (
                         <button class="hero-tile" onClick={() => void playAlbum(top())}>
                           <div class="hero-tile__eyebrow">Do seu acervo</div>
-                          <h2 class="hero-tile__title">{top().title}</h2>
+                          <h2 class="hero-tile__title" title={top().title}>{top().title}</h2>
                           <div class="hero-tile__sub">
                             {top().artist_name ?? "—"} · {faixas(top().track_count)}
                           </div>
@@ -258,8 +311,11 @@ export default function Home() {
                         )}
                       </Show>
                       <div class="hero-tile__eyebrow">Para descobrir</div>
-                      <h2 class="hero-tile__title">{pick().track.title}</h2>
-                      <div class="hero-tile__sub hero-tile__sub--reason">
+                      <h2 class="hero-tile__title" title={pick().track.title}>{pick().track.title}</h2>
+                      <div
+                        class="hero-tile__sub hero-tile__sub--reason"
+                        title={`${pick().track.artist_name ?? "—"} · ${pick().reason}`}
+                      >
                         {pick().track.artist_name ?? "—"} · {pick().reason}
                       </div>
                       <span class="hero-tile__cta"><Icon name={ICONS.play} size={12} /></span>
@@ -385,7 +441,7 @@ export default function Home() {
             {/* Álbuns: os do que tocou por último e das mais tocadas, depois o
                 acervo (lib/homeShelves.ts). O card abre; o play do hover toca. */}
             <Show when={shelfAlbums().length > 0}>
-              <section>
+              <section class="home-albums" aria-label="Álbuns">
                 <div class="section__head">
                   <h2 class="section__title">Álbuns</h2>
                   <a class="section__action" href="#/albums">Ver todos</a>
