@@ -74,7 +74,7 @@ function renderPanel(data) {
           <span class="res-section__value">${fmtBytes(data.ram_used)} / ${fmtPct(ramPct)}</span>
         </div>
         <div class="res-mem-bar">
-          <div class="res-mem-bar__used" style="width:${ramUsedPct}%"></div>
+          <div class="res-mem-bar__used" style="--w:${ramUsedPct}%"></div>
         </div>
         <div class="res-legend">
           <span><span class="dot dot--used"></span>used ${fmtBytes(data.ram_used)}</span>
