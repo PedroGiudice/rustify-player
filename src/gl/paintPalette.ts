@@ -27,8 +27,16 @@ export type { Oklch } from "../lib/color";
 export const PAINT_LAYERS = 6;
 
 /** L do OKLab por camada, da mais funda à mais clara. Y (luminância
-    relativa) fica perto de L³: ~0,003 na funda e ~0,49 na clara. */
-export const PAINT_L = [0.15, 0.3, 0.43, 0.55, 0.67, 0.79] as const;
+    relativa) fica perto de L³: ~0,003 na funda e ~0,2 na clara.
+
+    08/12/2026 (legibilidade do Now Playing): a escada de 11/10 ia até
+    0,79 (Y ~0,49) e, com a luz rasante e o reflexo, a zona clara chegava
+    a Y 0,5 de área no gl-bench em qualquer capa, com média do quadro
+    0,18; o título claro some em cima. As duas fundas ficam; as de cima
+    encolhem para o teto 0,55 com degraus iguais (0,06 de L, ainda
+    distintos a olho). Medido no gl-bench (VM, 1857x1048, 4 paletas):
+    área mais clara 0,52 -> ~0,21, média 0,18 -> ~0,08. */
+export const PAINT_L = [0.15, 0.3, 0.37, 0.43, 0.49, 0.55] as const;
 
 /** Teto de croma: tinta saturada demais vira néon atrás da interface. */
 const C_MAX_DARK = 0.2;
@@ -50,8 +58,9 @@ const inGamut = (out: Float32Array, o: number) =>
   out[o] >= -1e-5 && out[o] <= 1 + 1e-5 && out[o + 1] >= -1e-5 && out[o + 1] <= 1 + 1e-5 && out[o + 2] >= -1e-5 && out[o + 2] <= 1 + 1e-5;
 
 /** Escreve em out[o..o+2] o sRGB 0..1 de OKLCH(L, C, h), reduzindo o
-    croma (busca binária) até caber no sRGB. L e h se preservam. */
-function writeOklch(L: number, C: number, h: number, out: Float32Array, o: number): void {
+    croma (busca binária) até caber no sRGB. L e h se preservam. A Riso
+    usa o mesmo (gl/scenes/riso.ts, risoInks). */
+export function writeOklch(L: number, C: number, h: number, out: Float32Array, o: number): void {
   oklchToLinInto(L, C, h, out, o);
   if (!inGamut(out, o)) {
     let lo = 0, hi = C;

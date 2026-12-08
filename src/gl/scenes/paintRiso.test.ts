@@ -19,7 +19,8 @@ import { paint, paintReaction, zoneShift, ZONE_CAP } from "./paint";
 import fx from "../__fixtures__/fft-real-2609.json";
 import { decodeFixture } from "../fftReplay";
 import { stepGlSignal, DEFAULT_GL_CFG, type GlCfg } from "../signal";
-import { riso, risoReaction, stepKickCount, type KickCount } from "./riso";
+import { riso, risoInks, risoReaction, stepKickCount, RISO_L_MANCHA, RISO_L_MIOLO, type KickCount } from "./riso";
+import { relLuminance, srgbToOklch } from "../paintPalette";
 import { SCENE_KEYS } from "../meta";
 import { SCENES } from "../registry";
 
@@ -53,6 +54,42 @@ describe("Tinta: reação", () => {
     expect(paintReaction(sig({ swell: 5, pulse: -2, midLift: 9, highLift: 3, lowRel: 7, midRel: -4, highRel: 2 }))).toEqual(
       paintReaction(sig({ swell: 1, midLift: 1, highLift: 1, lowRel: 1, midRel: -1, highRel: 1 })),
     );
+  });
+});
+
+describe("Riso: as duas tintas têm brilho fixo (08/12)", () => {
+  const h = (n: number) => [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  // a capa cinza clara do print do CEO, a verde-limão de 11/10, o Copper e uma azul/laranja
+  const CAPAS: Record<string, [number[], number[]]> = {
+    cinza: [h(0x999999), h(0xbfbfbf)],
+    clara: [h(0xe6e6e6), h(0xd6d6d6)],
+    lima: [h(0x9af425), h(0x9af920)],
+    copper: [h(0xc6633d), h(0xd87a52)],
+    azul: [h(0x285adc), h(0xe67828)],
+  };
+  const inks = (c: [number[], number[]]) => {
+    const out = new Float32Array(6);
+    risoInks(c[0], c[1], out);
+    return { mancha: [out[0], out[1], out[2]] as const, miolo: [out[3], out[4], out[5]] as const };
+  };
+  for (const [nome, c] of Object.entries(CAPAS))
+    it(`${nome}: mancha e miolo na claridade fixa, miolo mais claro e abaixo de Y 0,22`, () => {
+      const { mancha, miolo } = inks(c);
+      expect(srgbToOklch(...mancha).l).toBeCloseTo(RISO_L_MANCHA, 2);
+      expect(srgbToOklch(...miolo).l).toBeCloseTo(RISO_L_MIOLO, 2);
+      const yM = relLuminance(...mancha), yC = relLuminance(...miolo);
+      expect(yC).toBeGreaterThan(yM * 1.8);
+      expect(yC).toBeLessThan(0.22);
+    });
+
+  it("capa sem cor dá tintas neutras; a segunda cor segue o tom do acento", () => {
+    const g = inks(CAPAS.cinza);
+    expect(srgbToOklch(...g.mancha).c).toBeLessThan(0.02);
+    expect(srgbToOklch(...g.miolo).c).toBeLessThan(0.02);
+    const a = inks(CAPAS.azul);
+    const hue = (x: readonly [number, number, number]) => srgbToOklch(...x).h;
+    const d = Math.abs(hue(a.miolo) - srgbToOklch(CAPAS.azul[1][0], CAPAS.azul[1][1], CAPAS.azul[1][2]).h) % 360;
+    expect(Math.min(d, 360 - d)).toBeLessThan(12);
   });
 });
 

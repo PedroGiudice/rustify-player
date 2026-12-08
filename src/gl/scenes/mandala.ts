@@ -41,13 +41,17 @@ export const ZOOM_SWELL = 0.35;
 /** Impulso angular por kick (rad/s) e constante de amortecimento (s). */
 export const SPIN_KICK = 0.9;
 export const SPIN_TAU = 0.7;
+/** Período do túnel em u (log r * 1,6): o desenho se repete sem costura a
+    cada PERIOD, e o zoom integrado dá a volta nele (ver stepMandala). */
+export const MANDALA_PERIOD = 2.4;
+const SECTOR = (2 * Math.PI) / MANDALA_FOLDS;
 
 const FS = HEAD + FS_COMMON + `
 uniform float uZoom, uRot, uBreath, uFine, uFlash;
 
 const float N = ${MANDALA_FOLDS}.0;
 const float TAU = 6.28318530718;
-const float PERIOD = 2.4;     // período em u: o túnel se repete sem costura
+const float PERIOD = ${MANDALA_PERIOD.toFixed(4)};  // período em u: o túnel se repete sem costura
 
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
@@ -104,16 +108,22 @@ export function createMandalaMotion(): MandalaMotion {
 const DCLOCK_MAX = 0.1;
 
 /** Zoom e giro integrados pelo relógio virtual: o grave muda a
-    velocidade do zoom, o kick dá um impulso que amortece. Muta e devolve `m`. */
+    velocidade do zoom, o kick dá um impulso que amortece. Muta e devolve `m`.
+
+    Os dois dão a volta no próprio período (o zoom no PERIOD do túnel, o
+    giro num setor do caleidoscópio): o shader não vê diferença, e o float
+    de 32 bits do uniform não perde precisão com o tempo de sessão (sem a
+    volta, depois de um dia tocando o zoom passava de 10 mil e os anéis de
+    1 px tremiam). */
 export function stepMandala(m: MandalaMotion, sig: GlSignal, dClock: number): MandalaMotion {
   const dt = Math.min(Math.max(dClock, 0), DCLOCK_MAX);
-  m.zoom += dt * (ZOOM_BASE + ZOOM_SWELL * drive(sig.swell));
+  m.zoom = (m.zoom + dt * (ZOOM_BASE + ZOOM_SWELL * drive(sig.swell))) % MANDALA_PERIOD;
   // Detecta no onset (sem depth); o depth só dá a força do impulso.
   if (m.armed && sig.onset > 0.5) {
     m.spin += SPIN_KICK * Math.min(1, sig.pulse);
     m.armed = false;
   } else if (!m.armed && sig.onset < 0.2) m.armed = true;
-  m.rot += dt * m.spin;
+  m.rot = (m.rot + dt * m.spin) % SECTOR;
   m.spin *= Math.exp(-dt / SPIN_TAU);
   return m;
 }
