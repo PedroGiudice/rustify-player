@@ -90,6 +90,16 @@
   --rose-ring:   #ef4444; --rose-bg:   #fef2f2; --rose-fg:   #be123c;
   --purple-ring: #7c3aed; --purple-bg: #f5f3ff; --purple-fg: #7c3aed;
 
+  /* Sinal em superfície (A10 de 31/10, promovido do .crate-body em 08/12):
+     um wash (10 % do ring sobre o paper) e uma linha (30 %) por sinal, para
+     pílula, banner, cartão e chip. Derivados: seguem o tema sozinhos. */
+  --sig-ok-wash:   color-mix(in srgb, var(--green-ring) 10%, var(--bg-paper));
+  --sig-ok-line:   color-mix(in srgb, var(--green-ring) 30%, var(--bg-paper));
+  --sig-warn-wash: color-mix(in srgb, var(--amber-ring) 10%, var(--bg-paper));
+  --sig-warn-line: color-mix(in srgb, var(--amber-ring) 30%, var(--bg-paper));
+  --sig-err-wash:  color-mix(in srgb, var(--rose-ring) 10%, var(--bg-paper));
+  --sig-err-line:  color-mix(in srgb, var(--rose-ring) 30%, var(--bg-paper));
+
   /* Tones (pastéis pra album covers) */
   --tone-lavender-bg:#f1eefa; --tone-lavender-border:#e7e2f4;
   --tone-mint-bg:    #e8f5ee; --tone-mint-border:    #dcefe2;
@@ -141,6 +151,9 @@
      pede 3:1). --ring-focus = versão box-shadow (inputs), --focus-outline
      = versão outline (foco de teclado, :focus-visible). */
   --ring-focus:      0 0 0 2px var(--blue-ring);
+  /* Versão por dentro: linha de lista dentro de contêiner que recorta
+     (overflow hidden: Crate, diálogo Mover), onde o anel de fora some. */
+  --ring-focus-inset: inset 0 0 0 2px var(--blue-ring);
   --focus-outline:   2px solid var(--blue-ring);
   --shadow-knob:     0 1px 2px rgba(0,0,0,0.18);
   /* Degrau escolhido dentro de um trilho (botão ativo do segmented): sobe
@@ -178,6 +191,9 @@
   /* Fundo recuando ou voltando (focused <-> ambient): o mesmo 420 ms que o
      motor WebGL integra por dt (gl/ambient.ts). */
   --dur-ambient: 0.42s;
+  /* Pulso único de confirmação (Curtir): mais longo que --dur-med para o
+     retorno ser lido, igual ao --dur-enter por coincidência, não por papel. */
+  --dur-pulse: 0.24s;
   /* Escalonamento de conjuntos pequenos e fixos na entrada da vista
      (hero-tiles, cards de station). Teto: 7 passos, ~210 ms. Lista longa
      de faixas nunca escalona. */
@@ -595,10 +611,14 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
 /* Entrada de vista: mesma frase em toda rota (Home, Now Playing, Crate,
    Stations, Settings...): sobe 6 px e aparece, desacelerando. Com --ease-out
    (expo) quase todo o percurso acontece nos primeiros ~100 ms. */
-/* scrollbar-gutter: a barra clássica (estilizada abaixo) ocupa largura;
-   sem reserva, a vista inteira pulava 10 px para a esquerda quando o
-   conteúdo passava a rolar (filtro, troca de aba, lista que carrega). */
-.view { height: 100%; overflow: auto; scrollbar-gutter: stable; animation: fade-in var(--dur-screen) var(--ease-out); }
+/* A barra clássica estilizada (abaixo) ocupa 10 px. Com overflow: auto ela
+   só existia quando o conteúdo passava a rolar, e a vista inteira pulava
+   ~11 px entre telas e abas com e sem rolagem (cabeçalho da Biblioteca,
+   Faixas x Álbuns). overflow-y: scroll reserva a faixa sempre (trilho
+   transparente, sem polegar quando não rola). Medido no ui-lab em 08/12:
+   o WebKitGTK 2.52 aceita scrollbar-gutter: stable e overflow: overlay
+   no CSS.supports, mas não reserva a faixa nem sobrepõe a barra. */
+.view { height: 100%; overflow-x: auto; overflow-y: scroll; animation: fade-in var(--dur-screen) var(--ease-out); }
 
 /* Barras de rolagem: uma receita para a vista e os painéis que rolam.
    Polegar de 4 px em --fg-8 (some em repouso, acha-se no olho), --fg-7 no
@@ -828,6 +848,8 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
   color: var(--fg-5); cursor: pointer;
 }
 .section__action:hover { color: var(--fg-1); }
+.section__action:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
+.section__action:disabled:hover { color: var(--fg-5); }
 
 .empty-state {
   padding: 80px 40px;
@@ -851,7 +873,9 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
   background: var(--bg-paper);
   animation: state-in var(--dur-med) var(--ease-out);
 }
-.empty-block--compact { padding: 28px 24px; }
+/* Compacto = dentro de uma seção (fila vazia da gaveta): sem moldura nem
+   fundo, como o comentário do EmptyState promete; só o texto e a ação. */
+.empty-block--compact { padding: 28px 24px; border-color: transparent; background: transparent; }
 .empty-block__icon { color: var(--fg-7); }
 .empty-block__title {
   font-size: var(--fs-title-lg); font-weight: 600; color: var(--fg-1);
@@ -869,7 +893,16 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
 }
 .empty-block[data-tone="erro"] .empty-block__icon { color: var(--rose-fg); }
 .empty-block[data-tone="erro"] .empty-block__text { color: var(--fg-4); }
-.empty-block[data-tone="carregando"] { border-color: transparent; background: transparent; }
+/* Carregando não tem moldura tracejada (não é "vazio"), mas precisa de
+   chão: solto sobre o fundo animado era um rótulo tênue, ilegível sobre a
+   mancha clara. Vidro barato da tabela de faixas (tom + alpha, sem blur). */
+.empty-block[data-tone="carregando"] {
+  border-color: transparent;
+  background: rgba(var(--glass-tint), calc(var(--glass-alpha) - 0.07));
+  /* Uma linha de status, não um bloco de 180 px: o respiro do compacto. */
+  padding: 28px 24px;
+}
+.empty-block--compact[data-tone="carregando"] { background: transparent; }
 .empty-block[data-tone="carregando"] .empty-block__title { color: var(--fg-5); font-weight: 500; }
 /* Tela que caiu (ErrorBoundary do RouterView): o bloco no lugar da vista,
    no mesmo respiro do corpo das vistas (segue o modo compacto). */
@@ -2050,16 +2083,12 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
 .pb-like[aria-pressed="true"] { color: var(--rose-fg); }
 /* Curtir confirma com um pulso único (B9). A classe só entra no gesto de
    curtir (PlayerBar.onLike): descurtir e carregar faixa curtida não pulsam.
-   Só transform; 240 ms não tem token de duração próprio (o mais longo é
-   --dur-med, 180 ms, curto demais para o retorno ler). */
-.pb-like--pulse iconify-icon { animation: pb-like-pulse var(--dur-enter) var(--ease-out); }
+   Só transform, em --dur-pulse (movimento reduzido: bloco único no fim). */
+.pb-like--pulse iconify-icon { animation: pb-like-pulse var(--dur-pulse) var(--ease-out); }
 @keyframes pb-like-pulse {
   0%   { transform: scale(1); }
   45%  { transform: scale(1.22); }
   100% { transform: scale(1); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pb-like--pulse iconify-icon { animation: none; }
 }
 .pb-icon-btn iconify-icon, .pb-btn iconify-icon { width: 14px; height: 14px; }
 
@@ -2720,15 +2749,26 @@ section > .queue-view__why { border-bottom: 0; }
 }
 .tweaks__nav-btn:hover { background: var(--bg-tint); color: var(--fg-1); }
 .tweaks__nav-btn:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+/* A borda de baixo esmaece em 20 px: o conteúdo que continua abaixo some
+   aos poucos em vez de ser cortado reto na borda do painel (lab 08/12:
+   "SINCRONIA COM A BATIDA" aparecia serrado ao meio). No fim da rolagem o
+   padding de 16 px deixa a última linha acima do esmaecido. */
 .tweaks__body {
   padding: 12px 14px 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 12px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
 }
 .tweaks__row {
   display: flex; flex-direction: column; gap: 6px;
 }
+/* Segmentado de poucas opções ocupa a linha inteira com as opções
+   dividindo a largura: antes "2D | WebGL" ficava encostado à esquerda
+   num trilho que seguia vazio até a borda. O que quebra linha (cenas,
+   cor do fundo) segue com a largura do próprio texto. */
+.tweaks__row > .segmented:not(.segmented--wrap) > button { flex: 1 1 auto; }
 /* Rótulo do knob (11/600, carbono 3; o 600 é deliberado, DESIGN.md) com o
    valor atual encostado à direita, tabular para não dançar no arrasto. */
 .tweaks__label {
@@ -3518,10 +3558,12 @@ html { --glow: 0; }
   text-transform: uppercase;
   color: var(--fg-5);
 }
+/* Pela base: Tipo/Modo/Inclinação têm rótulo em cima e o Q tem rótulo ao
+   lado; centrado, a caixa do Q ficava ~11 px acima das três (lab 08/12). */
 .band-detail__ctrls {
   display: flex;
   gap: 10px;
-  align-items: center;
+  align-items: flex-end;
   flex-wrap: wrap;
 }
 .select-control {
@@ -3543,7 +3585,11 @@ html { --glow: 0; }
   border: 1px solid var(--line-2);
   border-radius: var(--radius-sm);
   color: var(--fg-1);
-  padding: 4px 22px 4px 8px;
+  /* Altura fixa no degrau --btn-h-sm, igual aos campos de Hz e Q ao lado
+     (eram 24 contra 27 px); 26 px à direita para o chevron (com 22 ele
+     encostava no texto em "APO (DR)"). */
+  height: var(--btn-h-sm);
+  padding: 0 26px 0 8px;
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;
@@ -3570,7 +3616,8 @@ html { --glow: 0; }
   background: var(--bg-paper);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-sm);
-  padding: 3px 6px;
+  height: var(--btn-h-sm);
+  padding: 0 6px;
   -moz-appearance: textfield;
   letter-spacing: -0.01em;
 }
@@ -3652,9 +3699,13 @@ html { --glow: 0; }
   column-gap: 24px;
   row-gap: 8px;
 }
+/* Coluna do rótulo em 140 px: com 80 os nomes em PT-BR ("Pré-amp do
+   side-chain", "Vínculo estéreo", "Ganho de entrada") quebravam em duas
+   linhas, e as linhas das duas colunas do Limitador saíam desalinhadas
+   (lab 08/12). */
 .param-row {
   display: grid;
-  grid-template-columns: 80px 1fr 64px;
+  grid-template-columns: 140px minmax(0, 1fr) 64px;
   gap: 12px;
   align-items: center;
   padding: 5px 0;
@@ -4618,7 +4669,7 @@ html { --glow: 0; }
   -webkit-backdrop-filter: blur(28px) saturate(130%);
   border: 1px solid var(--line-2);
   box-shadow: var(--shadow-hover);
-  z-index: 900;
+  z-index: var(--z-hud);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -4732,20 +4783,19 @@ html { --glow: 0; }
   height: 14px;
   background: var(--bg-tint);
   overflow: hidden;
-  container-type: inline-size;
 }
-/* Mesmas zonas da barra de núcleo. Aqui a largura vem inline (width), então
-   a régua é medida pelo contêiner (100cqw = largura da barra inteira). */
+/* Mesma receita da barra de núcleo: a régua inteira em zonas, recortada no
+   uso pelo --w do resources.js. Era width inline com transition de width
+   (propriedade de layout), que nem rodava: o painel é reescrito por
+   innerHTML a cada segundo. */
 .res-mem-bar__used {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   background: linear-gradient(90deg,
     var(--fg-3) 0 80%,
     var(--amber-ring) 80% 95%,
-    var(--rose-ring) 95% 100%) 0 0 / 100cqw 100% no-repeat;
-  transition: width var(--dur-screen) var(--ease-out);
+    var(--rose-ring) 95% 100%);
+  clip-path: inset(0 calc(100% - var(--w, 0%)) 0 0);
 }
 .res-legend {
   display: flex;
@@ -5379,15 +5429,9 @@ html[data-sidebar="icons"] .bridge-chip__text {
    banner, cartão e chip. Antes eram pastéis de capa (--tone-*) e seis
    misturas diferentes (10/25/28/30/40/55 %). Âmbar = travou, quase,
    compra/e-mail pendente, falta configurar; espera normal é neutra.
-   Escopo na view do Crate: candidatos a token de :root (ver DESIGN.md). */
-.crate-body {
-  --sig-ok-wash:   color-mix(in srgb, var(--green-ring) 10%, var(--bg-paper));
-  --sig-ok-line:   color-mix(in srgb, var(--green-ring) 30%, var(--bg-paper));
-  --sig-warn-wash: color-mix(in srgb, var(--amber-ring) 10%, var(--bg-paper));
-  --sig-warn-line: color-mix(in srgb, var(--amber-ring) 30%, var(--bg-paper));
-  --sig-err-wash:  color-mix(in srgb, var(--rose-ring) 10%, var(--bg-paper));
-  --sig-err-line:  color-mix(in srgb, var(--rose-ring) 30%, var(--bg-paper));
-}
+   Os seis --sig-*-wash/line moram no :root desde 08/12 (eram escopo do
+   .crate-body; o seletor de pasta da Tidal e a pílula fora dele herdavam
+   por acaso). */
 
 /* ── banners ─────────────────────────────────────────────────── */
 .crate-banners { display: flex; flex-direction: column; gap: 8px; padding: 16px var(--space-gutter) 0; }
@@ -5867,10 +5911,7 @@ html[data-sidebar="icons"] .bridge-chip__text {
 /* O pronto entra por opacidade: selo e veredito, sem saltar (B29). */
 .crate-arrived,
 .crate-arrived ~ .crate-st-txt--ready { animation: state-in var(--dur-med) var(--ease-out); }
-@media (prefers-reduced-motion: reduce) {
-  .crate-arrival__seg i.crate-arrival__run { animation: none; width: 100%; transform: none; opacity: 0.5; }
-  .crate-arrival__seg i { transition: none; }
-}
+/* Movimento reduzido do trilho de chegada: bloco único no fim do arquivo. */
 
 /* ── expansão de fontes ──────────────────────────────────────── */
 /* Mesmo motivo do cartão: sem margem negativa (vazava 12 px do vidro); os
@@ -6232,12 +6273,7 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
 }
 .toast__close:hover { background: var(--bg-soft); color: var(--fg-1); }
 .toast__action:focus-visible, .toast__close:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
-/* Movimento reduzido: o aviso aparece e some só por opacidade. (A barra de
-   seleção fica com o bloco único do fim; este é só do aviso, que lá falta.) */
-@media (prefers-reduced-motion: reduce) {
-  .toast { animation: state-in var(--dur-base) linear; }
-  .toast[data-leaving="true"] { animation: leave-out var(--dur-base) linear forwards; }
-}
+/* Movimento reduzido da toast: bloco único no fim do arquivo. */
 /* === Crate > Tidal: busca === */
 /* Spec 2026-10-14. Papéis (ver o topo de views/crate/TidalTab.tsx):
    13,5/600 título, 12/400 secundário, 11,5 tabular-nums números.
@@ -6458,9 +6494,11 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
 /* ────────────────────────────────────────────────────────────
    REDUZIR MOVIMENTO (bloco único, A16). Com a preferência do sistema
    ligada: nada desliza, pulsa ou quica; o que precisa aparecer aparece
-   por opacidade curta. Blocos locais que ainda existem fora daqui:
-   pulso do Curtir (barra), Crate e Tidal; os do .npi e do .nav-tip
-   entraram aqui ou saíram (08/12). O fundo
+   por opacidade curta. Desde 08/12 não há bloco local de reduzir
+   movimento no arquivo: Curtir, trilho de chegada do Crate, toast e a
+   dica do modo só-ícones entraram aqui; o do .npi saiu (não animava
+   nada). Exceção de forma, não de regra: o .np__lyrics-retry declara o
+   afundar dentro de (prefers-reduced-motion: no-preference). O fundo
    animado (WebGL/2D) acalma pelo sinal, não por CSS. O que é só
    opacidade ou cor (estados que aparecem, crossfade da capa, linha atual,
    seleção) continua: confirma a ação sem mover nada.
@@ -6544,8 +6582,20 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
   .tweaks__advanced-chev,
   .set-diag__chev { transition: none; }
 
+  /* Curtir: confirma pela cor do coração, sem o pulso. */
+  .pb-like--pulse iconify-icon { animation: none; }
+
+  /* Trilho de chegada do Crate: trecho cheio e parado, sem correr. */
+  .crate-arrival__seg i.crate-arrival__run { animation: none; width: 100%; transform: none; opacity: 0.5; }
+  .crate-arrival__seg i { transition: none; }
+
+  /* Toast: aparece e some por opacidade curta, sem subir. */
+  .toast { animation: state-in var(--dur-base) linear; }
+  .toast[data-leaving="true"] { animation: leave-out var(--dur-base) linear forwards; }
+
   /* Hover que levanta e toque que afunda viram só tom. */
   .card:hover .card__cover,
+  .pl-card:hover .pl-card__cover,
   .pl-card:hover .pl-card__pin,
   .pb-btn--primary:hover,
   .pb-icon-btn:active,
