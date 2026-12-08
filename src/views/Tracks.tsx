@@ -54,7 +54,7 @@ export default function Tracks() {
   const totalOf = () => {
     const g = genre();
     if (!g) return null;
-    return (genres() ?? []).find((x: any) => x.name === g)?.track_count ?? null;
+    return (peek(genres) ?? []).find((x: any) => x.name === g)?.track_count ?? null;
   };
 
   function play(t: Track) {
@@ -75,7 +75,9 @@ export default function Tracks() {
       <div class="lib-tracks" aria-busy={busy() ? "true" : undefined}>
         <div class="toolbar" role="group" aria-label="Filtrar por playlist">
           <button class={`chip${genre() === null ? " active" : ""}`} aria-pressed={genre() === null} onClick={() => setGenre(null)}>Todas</button>
-          <For each={genres() ?? []}>
+          {/* peek: ler o resource direto suspendia a rota inteira (cabeçalho
+              e abas da Biblioteca sumiam) até as playlists chegarem. */}
+          <For each={peek(genres) ?? []}>
             {(g: any) => (
               <button
                 class={`chip${genre() === g.name ? " active" : ""}`}
@@ -124,7 +126,7 @@ export default function Tracks() {
           </Match>
           <Match when={state() === "pronto"}>
             <Show when={truncated()}>
-              <p class="lib-note" role="status">
+              <p class="lib-note lib-onbg" role="status">
                 Mostrando as primeiras {fmtN(TRACKS_LIMIT)}
                 {totalOf() != null ? ` de ${fmtN(totalOf()!)}` : ""} faixas. Escolha uma playlist para ver o resto.
               </p>

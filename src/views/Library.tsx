@@ -11,7 +11,7 @@
      mudas que repetiam a tela Playlists sem ação.
    ============================================================ */
 
-import { createResource, createSignal, For, Show } from "solid-js";
+import { createResource, createSignal, For, Match, Show, Switch } from "solid-js";
 import { libSnapshot, libListGenres, libGetAlbums, libGetArtists, libListLiked } from "../tauri";
 import Tracks from "./Tracks";
 import Albums from "./Albums";
@@ -51,9 +51,11 @@ export default function Library() {
   const [albumRes, { refetch: refetchAlbums }] = createResource(() => settle(libGetAlbums({ limit: null })));
   const [artistRes, { refetch: refetchArtists }] = createResource(() => settle(libGetArtists({ limit: null })));
   const [likedRes, { refetch: refetchLiked }] = createResource(() => settle(libListLiked(LIKED_LIMIT)));
-  const [metaRes] = createResource(async () => {
-    const [snap, genres] = await Promise.all([libSnapshot().catch(() => null), libListGenres().catch(() => [])]);
-    return { snap, genres: genres.filter((g: any) => g.track_count > 0) };
+  // Playlists por settle: com o índice fora, "0 playlists" fingia acervo
+  // vazio ao lado de "— álbuns · — faixas". genres null = falhou.
+  const [metaRes, { refetch: refetchMeta }] = createResource(async () => {
+    const [snap, genres] = await Promise.all([libSnapshot().catch(() => null), settle(libListGenres())]);
+    return { snap, genres: genres.ok ? genres.data.filter((g: any) => g.track_count > 0) : null };
   });
   const meta = () => peek(metaRes);
   const snap = () => meta()?.snap ?? null;
@@ -70,12 +72,12 @@ export default function Library() {
       case "albums": return albumsCount();
       case "artists": return artistsCount();
       case "liked": return countOf(peek(likedRes));
-      case "playlists": return meta() ? fmtN(meta()!.genres.length) : undefined;
+      case "playlists": return meta() ? (meta()!.genres ? fmtN(meta()!.genres!.length) : "—") : undefined;
     }
   };
 
   return (
-    <article class="view">
+    <article class="view lib-view">
       <header class="view__head">
         <div>
           <h1>Biblioteca</h1>
@@ -84,7 +86,7 @@ export default function Library() {
               {(m) => (
                 <>
                   {albumsCount() ?? "…"} {albumsN() === 1 ? "álbum" : "álbuns"} · {snap() ? fmtN(snap()!.tracks_total) : "—"}{" "}
-                  {snap()?.tracks_total === 1 ? "faixa" : "faixas"} · {plural(m().genres.length, "playlist", "playlists")}
+                  {snap()?.tracks_total === 1 ? "faixa" : "faixas"} · {m().genres ? plural(m().genres!.length, "playlist", "playlists") : "— playlists"}
                 </>
               )}
             </Show>
@@ -135,17 +137,24 @@ export default function Library() {
               fallback={<EmptyState tone="carregando" title="Carregando o acervo…" />}
             >
               {(m) => (
-                <Show
-                  when={m().genres.length > 0}
-                  fallback={
+                <Switch>
+                  <Match when={m().genres === null}>
+                    <EmptyState
+                      tone="erro"
+                      title="Não consegui ler as playlists agora."
+                      text="O índice não respondeu. As pastas continuam no disco."
+                      actions={[{ label: "Tentar de novo", onClick: () => void refetchMeta(), icon: ICONS.refresh }]}
+                    />
+                  </Match>
+                  <Match when={m().genres!.length === 0}>
                     <EmptyState
                       title="Nenhuma playlist ainda."
                       text="Cada pasta de primeiro nível em ~/Music vira uma playlist."
                     />
-                  }
-                >
+                  </Match>
+                  <Match when={m().genres}>
                   <div class="row-list lib-folders">
-                    <For each={m().genres}>
+                    <For each={m().genres!}>
                       {(g: any) => (
                         <button
                           type="button"
@@ -161,7 +170,8 @@ export default function Library() {
                       )}
                     </For>
                   </div>
-                </Show>
+                  </Match>
+                </Switch>
               )}
             </Show>
           </div>

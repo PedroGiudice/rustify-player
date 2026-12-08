@@ -89,7 +89,7 @@ export default function Artists(props: {
             <div class="card-grid">
               <For each={visible()}>
                 {(a) => (
-                  <div class="card" onPointerEnter={truncTipEvent}>
+                  <div class="card card--round" onPointerEnter={truncTipEvent}>
                     <CoverArt
                       seed={a.name}
                       src={coverUrl(a.cover_path ?? null)}

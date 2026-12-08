@@ -159,7 +159,7 @@ export default function ArtistView() {
           <Match when={state() === "pronto"}>
             <Show when={albums().length > 0}>
               <section>
-                <div class="section__head"><h2 class="section__title">Álbuns</h2></div>
+                <div class="section__head"><h2 class="section__title lib-onbg">Álbuns</h2></div>
                 <div class="card-grid">
                   <For each={albums()}>
                     {(a) => (
@@ -181,7 +181,7 @@ export default function ArtistView() {
                           onClick={() => navigate(albumHref(a.title, name()))}
                           onFocus={truncTipEvent}
                         >
-                          {a.title}
+                          {a.title || "Sem título"}
                         </button>
                         <div class="card__sub">{plural(a.track_count, "faixa", "faixas")}{a.year ? ` · ${a.year}` : ""}</div>
                       </div>
@@ -192,7 +192,7 @@ export default function ArtistView() {
             </Show>
             <Show when={loose().length > 0}>
               <section>
-                <div class="section__head"><h2 class="section__title">Faixas sem álbum</h2></div>
+                <div class="section__head"><h2 class="section__title lib-onbg">Faixas sem álbum</h2></div>
                 <div class="tracks tracks--album" role="grid" aria-rowcount={loose().length + 1}>
                   <div class="tracks__head tracks__idx" role="columnheader">#</div>
                   <div class="tracks__head" role="columnheader">Título</div>

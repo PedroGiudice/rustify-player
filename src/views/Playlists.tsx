@@ -226,7 +226,7 @@ export default function Playlists() {
             <Show when={pinned().length > 0}>
               <section>
                 <div class="section__head">
-                  <h2 class="section__title">Fixadas</h2>
+                  <h2 class="section__title lib-onbg">Fixadas</h2>
                 </div>
                 <div class="pl-grid">
                   <For each={pinned()}>
@@ -244,8 +244,8 @@ export default function Playlists() {
             <Show when={rest().length > 0}>
               <section>
                 <div class="section__head">
-                  <h2 class="section__title">Todas as playlists · {fmtInt(rest().length)}</h2>
-                  <button type="button" class="section__action" onClick={cycleSortDir}>
+                  <h2 class="section__title lib-onbg">Todas as playlists · {fmtInt(rest().length)}</h2>
+                  <button type="button" class="section__action lib-onbg" onClick={cycleSortDir}>
                     {sortDir() === "none" ? "Ordenar por nome" : sortDir() === "asc" ? "Ordem: nome A–Z" : "Ordem: nome Z–A"}
                   </button>
                 </div>

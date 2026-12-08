@@ -36,7 +36,7 @@ export function FilterField(props: {
         />
       </label>
       <Show when={props.status}>
-        <span class="lib-filter__status" role="status">{props.status}</span>
+        <span class="lib-filter__status lib-onbg" role="status">{props.status}</span>
       </Show>
     </div>
   );
