@@ -115,7 +115,9 @@ export default function Albums(props: {
                       onClick={() => navigate(albumHref(a.title, a.artist_name))}
                       onFocus={truncTipEvent}
                     >
-                      {a.title}
+                      {/* Álbum com a tag vazia: sem a linha do título o card
+                          encolhia e o texto saía do alinhamento da fileira. */}
+                      {a.title || "Sem título"}
                     </button>
                     <div class="card__sub" data-trunc>{a.artist_name ?? "—"}</div>
                     <div class="card__meta">{plural(a.track_count, "faixa", "faixas")}{a.year ? ` · ${a.year}` : ""}</div>

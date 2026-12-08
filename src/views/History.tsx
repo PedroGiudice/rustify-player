@@ -67,7 +67,7 @@ export default function History() {
               <For each={days()}>
                 {(day) => (
                   <section class="hist-day" aria-label={`${day.label}, ${plural(day.items.length, "faixa", "faixas")}`}>
-                    <h2 class="section__title hist-day__title">
+                    <h2 class="section__title hist-day__title lib-onbg">
                       {day.label}
                       <span class="hist-day__count"> · {plural(day.items.length, "faixa", "faixas")}</span>
                     </h2>

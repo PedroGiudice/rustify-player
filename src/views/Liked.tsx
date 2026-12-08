@@ -81,7 +81,7 @@ export default function Liked(props: {
         <Match when={state() === "pronto"}>
           <div class="lib-liked">
             <div class="lib-liked__bar">
-              <p class="lib-liked__count">
+              <p class="lib-liked__count lib-onbg">
                 <b>{plural(tracks().length, "curtida", "curtidas")}</b>
                 <Show when={tracks().length >= LIKED_LIMIT}>
                   {" "}· mostrando as {LIKED_LIMIT.toLocaleString("pt-BR")} mais recentes

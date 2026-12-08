@@ -183,3 +183,18 @@ describe("Library — aba Curtidas (B8)", () => {
     expect(tauri.libListLiked).toHaveBeenCalledWith(1000);
   });
 });
+
+// Leva de acabamento 08/12: com o índice fora, a contagem de playlists
+// dizia "0" ao lado de "— álbuns · — faixas" e a aba mostrava "Nenhuma
+// playlist ainda.", acervo vazio de mentira.
+describe("Library — playlists com o índice fora", () => {
+  it("a aba conta '—' e o painel mostra o erro com Tentar de novo", async () => {
+    vi.mocked(tauri.libListGenres).mockRejectedValueOnce(new Error("qdrant fora"));
+    const { container, findByText } = render(() => <Library />);
+    const tab = () => Array.from(container.querySelectorAll(".tab")).find((b) => b.textContent?.startsWith("Playlists"))!;
+    await vi.waitFor(() => expect(tab().querySelector(".tab__count")?.textContent).toBe("—"));
+    fireEvent.click(tab());
+    expect(await findByText("Não consegui ler as playlists agora.")).toBeTruthy();
+    expect(container.textContent).not.toContain("Nenhuma playlist ainda.");
+  });
+});
