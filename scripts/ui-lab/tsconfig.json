@@ -1,0 +1,7 @@
+{
+  // Typecheck do lab: npx tsc --noEmit -p scripts/ui-lab
+  // (fora do `npm run typecheck` do app, que só cobre src/).
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "types": ["vite/client"] },
+  "include": ["lab", "../../src/env.d.ts"]
+}

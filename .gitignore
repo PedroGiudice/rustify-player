@@ -60,3 +60,6 @@ docs/rustify-player-new-telas.zip
 # Impeccable: capturas/achados locais e sessões do modo live
 .impeccable/captures/
 .impeccable/live/
+
+# ui-lab: fixtures lidas do acervo real da cmr-auto (pessoais, nunca no git)
+scripts/ui-lab/fixtures-real/

@@ -5,6 +5,7 @@ paths:
   - "PRODUCT.md"
   - "DESIGN.md"
   - ".impeccable/**"
+  - "scripts/ui-lab/**"
 ---
 
 # Impeccable neste repo: avaliar no app real
@@ -16,7 +17,30 @@ Star, fonte do desktop e doutrina dos controles confirmados pelo CEO) e `.impecc
 (gancho do detector ligado; Instrument Sans, Inter e Fraunces ignorados pelo `overused-font` por
 decisão do CEO). Mudou token, componente ou regra: regenerar o sidecar junto com o DESIGN.md.
 
-## Tela renderizada = app da cmr-auto pela ponte
+## Antes do release: o ui-lab na VM (sem autorização)
+
+Conferência visual de mudança de UI se faz no **ui-lab**, ANTES do release, na VM,
+sobre o código do checkout: não toca no app do CEO e não precisa de autorização.
+
+```bash
+npm ci                                                          # uma vez por checkout
+python3 scripts/ui-lab/capture.py --build --shots now-playing   # uma tela, ~5 s
+python3 scripts/ui-lab/capture.py --shots all                   # 29 cenas, ~2 min
+python3 scripts/ui-lab/capture.py --shots home,library,crate --state vazio,erro,carregando
+```
+
+PNGs em `.impeccable/captures/lab/` (abrir com Read; `contact_sheet.py` junta 4 por
+imagem). Opções (tema, fundo `--bg 2d|webgl:<cena>`, faixa `--track long|white|...`,
+`--js`, `--settle`) e o que é fiel: `scripts/ui-lab/README.md`. Limites: dados de
+fixture (sintéticas versionadas; as reais saem de `fetch_fixtures.py`), sem áudio (FFT
+gravado em replay), WebGL por software (llvmpipe): a IMAGEM vale, custo de quadro e
+fps não. `--build` sempre que o `src/` mudou. A linha `[ATENÇÃO]` (erro de console,
+imagem que não carregou, IPC sem resposta no mock) é para ler, não para ignorar.
+
+Depois do release, a conferência no app REAL continua sendo a ponte, com as regras de
+autorização abaixo intactas: o lab não substitui a medição de fps nem a tela do CEO.
+
+## Depois do release: app da cmr-auto pela ponte
 
 O caminho padrão do Impeccable para app desktop (`detect --cdp`) não existe aqui: Tauri
 sobre WebKitGTK não expõe CDP, e a interface não abre num navegador comum (precisa do
