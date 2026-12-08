@@ -110,6 +110,11 @@ export default function PlaylistView() {
               <span class="lib-hero__sep">·</span>
               {totalDur(totalDuration())}
             </Show>
+            {/* Recarga na linha dos números: acima da tabela empurrava a lista. */}
+            <Show when={tracksRes.state === "refreshing"}>
+              <span class="lib-hero__sep">·</span>
+              <span class="lib-busy" role="status">Atualizando…</span>
+            </Show>
           </>
         }
         actions={
@@ -155,9 +160,6 @@ export default function PlaylistView() {
             />
           </Match>
           <Match when={state() === "pronto"}>
-            <Show when={tracksRes.state === "refreshing"}>
-              <p class="lib-busy" role="status">Atualizando…</p>
-            </Show>
             {/* Sem a coluna Playlist: seria esta mesma em toda linha (A21). */}
             <div class="tracks tracks--with-cover" role="grid" aria-rowcount={tracks().length + 1}>
               <div class="tracks__head tracks__idx" role="columnheader">#</div>

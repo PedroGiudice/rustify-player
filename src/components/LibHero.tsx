@@ -42,7 +42,8 @@ export function LibHero(props: LibHeroProps) {
         </div>
         <div class="lib-hero__meta">
           <div class="lib-hero__kicker">{props.kicker}</div>
-          <h1 class="lib-hero__title">{props.title}</h1>
+          {/* O CSS para o título em 3 linhas; o title guarda o nome inteiro. */}
+          <h1 class="lib-hero__title" title={props.title}>{props.title}</h1>
           <p class="lib-hero__stats">{props.stats}</p>
           {props.facts}
         </div>

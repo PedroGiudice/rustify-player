@@ -106,7 +106,7 @@ export default function Artists(props: {
                     >
                       {a.name}
                     </button>
-                    <div class="card__sub">{plural(a.album_count, "álbum", "álbuns")} · {plural(a.track_count, "faixa", "faixas")}</div>
+                    <div class="card__sub" data-trunc>{plural(a.album_count, "álbum", "álbuns")} · {plural(a.track_count, "faixa", "faixas")}</div>
                   </div>
                 )}
               </For>
