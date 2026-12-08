@@ -274,9 +274,9 @@ describe("Settings view", () => {
     // Aguarda rendering dos pares de contraste
     expect(await findByText("texto/canvas")).toBeTruthy();
     expect(await findByText("apagado/paper")).toBeTruthy();
-    // Verifica ratios exibidos
-    expect(await findByText("12.50:1")).toBeTruthy();
-    expect(await findByText("3.10:1")).toBeTruthy();
+    // Verifica ratios exibidos (vírgula decimal, como a legenda "4,5:1")
+    expect(await findByText("12,50:1")).toBeTruthy();
+    expect(await findByText("3,10:1")).toBeTruthy();
     // Badge AAA para o par que passa tudo
     expect(await findByText("AAA")).toBeTruthy();
   });

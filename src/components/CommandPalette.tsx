@@ -21,6 +21,7 @@ import { openTrackMenu } from "../store/contextMenu";
 import { libSearch, libShuffle, coverUrl, type Track, type Album, type Artist } from "../tauri";
 import { modCombo } from "../lib/keyboard";
 import { fmtDur, plural } from "../lib/format";
+import { rememberFocus, type FocusReturn } from "../lib/focusReturn";
 
 export const CMD_PALETTE_EVENT = "rustify:open-palette";
 
@@ -73,7 +74,13 @@ export function CommandPalette() {
   const [pendingEnter, setPendingEnter] = createSignal<{ mod: boolean; shift: boolean } | null>(null);
   let inputEl!: HTMLInputElement;
   let listEl!: HTMLDivElement;
+  let paletteEl!: HTMLDivElement;
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  // Foco de quem abriu a paleta (lib/focusReturn): fechar devolve o foco
+  // para lá, em vez de largá-lo no <body> (a próxima Tab recomeçava do
+  // topo da janela). Ação que já levou o foco a outro lugar (gaveta,
+  // menu de contexto) não tem o foco roubado de volta.
+  let focusRet: FocusReturn | undefined;
 
   // libSearch retorna { tracks, albums, artists } no backend.
   // Caso o backend retorne array (formato legado), trata como apenas tracks.
@@ -183,12 +190,17 @@ export function CommandPalette() {
   });
 
   function close() {
+    const wasOpen = open();
     setOpen(false);
     setQuery("");
     setDebouncedQuery("");
     clearTimeout(debounceTimer);
     setActive(0);
     setPendingEnter(null);
+    if (wasOpen) {
+      focusRet?.restore({ within: paletteEl });
+      focusRet = undefined;
+    }
   }
 
   /** A lista na tela ainda não é a da query digitada: debounce pendente
@@ -196,6 +208,7 @@ export function CommandPalette() {
   const isStale = () => query() !== debouncedQuery() || searchResults.loading;
 
   function openPalette() {
+    if (!open()) focusRet = rememberFocus();
     setOpen(true);
     setTimeout(() => inputEl?.focus(), 50);
   }
@@ -292,12 +305,20 @@ export function CommandPalette() {
       data-open={open() ? "true" : "false"}
       onClick={(e) => { if (e.target === e.currentTarget) close(); }}
     >
-      <div class="palette" onKeyDown={handleKey}>
+      <div
+        ref={paletteEl}
+        class="palette"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Busca e comandos"
+        onKeyDown={handleKey}
+      >
         <div class="palette__input-row">
           <div class="palette__icon"><Icon name={ICONS.search} size={18} /></div>
           <input
             ref={inputEl}
             class="palette__input"
+            aria-label="Buscar faixas, álbuns, artistas ou comandos"
             value={query()}
             placeholder="Buscar faixas, álbuns, artistas ou comandos…"
             onInput={(e) => {

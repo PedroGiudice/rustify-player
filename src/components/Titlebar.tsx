@@ -80,7 +80,9 @@ export function Titlebar() {
         />
       </div>
 
-      <span class="titlebar__text">
+      {/* O atributo de arrasto vale só no próprio elemento: sem ele aqui,
+          pegar a janela pelo nome não arrastava (só o vão vazio arrastava). */}
+      <span class="titlebar__text" data-tauri-drag-region>
         Rustify Player {import.meta.env.DEV && <span class="titlebar__dim">· dev</span>}
       </span>
 

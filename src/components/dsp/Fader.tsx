@@ -34,6 +34,10 @@ function fmtDb(db: number): string {
   return `${sign}${db.toFixed(1)}`;
 }
 
+/** Polegar e trilho em px de CSS (.fader__thumb, .fader__track). */
+const THUMB_PX = 14;
+const TRACK_PX = 110;
+
 // Arredonda pra 0.1 e clamp em [-DB_RANGE, DB_RANGE].
 function quantize(db: number): number {
   return clamp(Math.round(db * 10) / 10, -DB_RANGE, DB_RANGE);
@@ -49,9 +53,20 @@ export const Fader: Component<FaderProps> = (props) => {
   const fillPct = createMemo(() => Math.abs(props.gainDb) / DB_RANGE * 50);
   const thumbPct = createMemo(() => 50 + (props.gainDb / DB_RANGE) * 50);
 
+  // O polegar (14 px) anda DENTRO do miolo do trilho: o centro vai de 7 px
+  // acima da base a 7 px abaixo do topo, para em ±36 dB ele encaixar na
+  // ponta arredondada em vez de sair metade para fora (extractor-lab.css,
+  // .fader__clip). Preenchimento e ponteiro usam o mesmo percurso.
+  const thumbBottom = () => `calc((100% - ${THUMB_PX}px) * ${thumbPct() / 100})`;
+  const fillHeight = () => `calc((100% - ${THUMB_PX}px) * ${fillPct() / 100})`;
+
   function dbFromY(clientY: number): number {
     const rect = trackEl.getBoundingClientRect();
-    const relY = rect.height > 0 ? 1 - (clientY - rect.top) / rect.height : 0.5;
+    // Percurso útil: a altura menos meio polegar e a borda em cada ponta,
+    // na mesma escala do retângulo medido (vale com o zoom do Tweaks).
+    const inset = rect.height * (THUMB_PX / 2 + 1) / TRACK_PX;
+    const span = rect.height - 2 * inset;
+    const relY = span > 0 ? (rect.bottom - inset - clientY) / span : 0.5;
     return quantize((clamp(relY, 0, 1) - 0.5) * 2 * DB_RANGE);
   }
 
@@ -150,11 +165,13 @@ export const Fader: Component<FaderProps> = (props) => {
         onPointerUp={onTrackPointerUp}
         onPointerCancel={onTrackPointerUp}
       >
-        <div class="fader__zero" />
-        <Show when={props.gainDb !== 0}>
-          <div class={fillCls()} style={{ height: `${fillPct()}%` }} />
-        </Show>
-        <div class="fader__thumb" style={{ bottom: `${thumbPct()}%` }} />
+        <div class="fader__clip">
+          <div class="fader__zero" />
+          <Show when={props.gainDb !== 0}>
+            <div class={fillCls()} style={{ height: fillHeight() }} />
+          </Show>
+        </div>
+        <div class="fader__thumb" style={{ bottom: thumbBottom() }} />
       </div>
       <Show
         when={editing()}

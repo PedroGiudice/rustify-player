@@ -143,6 +143,9 @@
   --ring-focus:      0 0 0 2px var(--blue-ring);
   --focus-outline:   2px solid var(--blue-ring);
   --shadow-knob:     0 1px 2px rgba(0,0,0,0.18);
+  /* Degrau escolhido dentro de um trilho (botão ativo do segmented): sobe
+     do tint para o paper com uma sombra que mal se vê. */
+  --shadow-raised:   0 1px 2px rgba(0,0,0,0.04);
 
   /* Glass panels (tematizavel: glass.tint/alpha/blur no YAML) */
   --glass-tint: 255, 255, 255;
@@ -172,6 +175,9 @@
   --dur-enter: 0.24s;
   /* Toque que afunda (:active): microinteração, abaixo de --dur-fast. */
   --dur-press: 0.08s;
+  /* Fundo recuando ou voltando (focused <-> ambient): o mesmo 420 ms que o
+     motor WebGL integra por dt (gl/ambient.ts). */
+  --dur-ambient: 0.42s;
   /* Escalonamento de conjuntos pequenos e fixos na entrada da vista
      (hero-tiles, cards de station). Teto: 7 passos, ~210 ms. Lista longa
      de faixas nunca escalona. */
@@ -215,11 +221,42 @@
      sempre escuro. */
   --on-scrim:   #ffffff;
   --on-scrim-2: rgba(255, 255, 255, 0.88);
+  /* Tinta sobre o botão branco que pousa no scrim (CTA do hero-tile com
+     capa): quase preto fixo, porque o fundo dele é --on-scrim em qualquer
+     tema (o --fg-1 do Really Dark é claro e sumiria no branco). */
+  --on-scrim-ink: #111111;
+  /* Vidro fumê do card de letra flutuante: tom fixo, independente do tema
+     por desenho (lista C de 31/10); o alpha vem do knob --lyrics-bg-alpha.
+     E a sombra de painel que flutua sobre a capa e o fundo animado (mais
+     funda que --shadow-hover, que é para painel sobre a moldura). */
+  --lyrics-smoke-rgb: 15, 17, 16;
+  --shadow-float: 0 12px 48px -16px rgba(0,0,0,0.45), 0 2px 8px -2px rgba(0,0,0,0.28);
 
   /* Layout */
   --sidebar-w:   220px;
   --playerbar-h: 72px;
   --titlebar-h:  32px;
+
+  /* Camadas do shell (z-index), de baixo para cima. O que só empilha dentro
+     do próprio componente (0 a 3: capa, cabeçalho que gruda, linha erguida)
+     fica com o número local; o que flutua sobre a vista vem daqui, para
+     ninguém escolher um número no escuro.
+     tip     = dica do modo só-ícones;     popover = menu preso a um botão;
+     selbar  = barra da seleção múltipla;  panel   = painel Tweaks;
+     notice  = aviso flutuante (tela que caiu, medição de cenas);
+     scrim   = véu da gaveta;  drawer = gaveta da fila;  palette = ⌘K e Mover;
+     toast   = aviso com Desfazer;  menu = menu de contexto;  hud = Recursos. */
+  --z-tip: 10;
+  --z-popover: 20;
+  --z-selbar: 45;
+  --z-panel: 50;
+  --z-notice: 60;
+  --z-scrim: 90;
+  --z-drawer: 95;
+  --z-palette: 100;
+  --z-toast: 120;
+  --z-menu: 300;
+  --z-hud: 900;
 
   /* Espaço por papel (A48). A densidade compacta redefine SÓ estes
      tokens (bloco data-density), em vez de reescrever cada seletor.
@@ -260,7 +297,8 @@ html, body {
   overflow: hidden;
 }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-input { font: inherit; color: inherit; }
+/* O cursor de texto no acento (segue tema e capa), não no preto do GTK. */
+input, textarea { font: inherit; color: inherit; caret-color: var(--blue-fg); }
 a { color: inherit; text-decoration: none; }
 
 /* Selects nativos no tema. Sem appearance:none o WebKitGTK pinta o
@@ -332,7 +370,7 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
    data-mode do wrapper recomputa em mudança de rota.
    focused: cheio, sem filtro (em /now-playing ou cinema mode).
    ambient: opacity 0.80 + blur 8px + saturate 0.9 (demais views).
-   Transição de 420ms entre modos.
+   Transição de --dur-ambient (420 ms) entre modos.
    O filter/opacity do ambient vale SÓ para o motor 2D. Com o WebGL
    montado (GlBackground marca data-engine="webgl"), o motor faz o
    mesmo efeito na GPU, num buffer a 1/4 (gl/ambient.ts): o filter de
@@ -347,8 +385,8 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
   overflow: hidden;
   pointer-events: none;
   transition:
-    opacity 420ms var(--ease-out),
-    filter  420ms var(--ease-out);
+    opacity var(--dur-ambient) var(--ease-out),
+    filter  var(--dur-ambient) var(--ease-out);
 }
 .app-bg__canvas {
   position: absolute;
@@ -493,7 +531,9 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
   color: var(--fg-3);
   font-size: var(--fs-title); font-weight: 500;
   cursor: pointer;
-  transition: background var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+  /* transform na lista: soltar o clique volta da escala com curva. */
+  transition: background var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out);
 }
 .nav-item:hover { background: var(--bg-soft); color: var(--fg-1); }
 .nav-item.active {
@@ -544,6 +584,10 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
 .np-mini__vu:not(.npi--live) span { transform: scaleY(0.6); }
 .np-mini__vu:not(.npi--live) span:nth-child(2) { transform: scaleY(1); }
 .np-mini__vu:not(.npi--live) span:nth-child(3) { transform: scaleY(0.4); }
+/* Pausado não é "tocando com movimento reduzido": as duas pousavam nas
+   mesmas alturas e no mesmo acento. Pausado apaga para a tinta neutra. */
+.npi--paused span { background: var(--fg-6); }
+.npi--overlay.npi--paused span { background: var(--on-scrim-2); }
 
 /* ────────────────────────────────────────────────────────────
    VIEW HEADER (compartilhado)
@@ -551,10 +595,48 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
 /* Entrada de vista: mesma frase em toda rota (Home, Now Playing, Crate,
    Stations, Settings...): sobe 6 px e aparece, desacelerando. Com --ease-out
    (expo) quase todo o percurso acontece nos primeiros ~100 ms. */
-.view { height: 100%; overflow: auto; animation: fade-in var(--dur-screen) var(--ease-out); }
-.view::-webkit-scrollbar { width: 10px; }
-.view::-webkit-scrollbar-thumb { background: var(--bg-tint); border-radius: var(--radius-pill); border: 2px solid var(--bg-canvas); }
-.view::-webkit-scrollbar-track { background: transparent; }
+/* scrollbar-gutter: a barra clássica (estilizada abaixo) ocupa largura;
+   sem reserva, a vista inteira pulava 10 px para a esquerda quando o
+   conteúdo passava a rolar (filtro, troca de aba, lista que carrega). */
+.view { height: 100%; overflow: auto; scrollbar-gutter: stable; animation: fade-in var(--dur-screen) var(--ease-out); }
+
+/* Barras de rolagem: uma receita para a vista e os painéis que rolam.
+   Polegar de 4 px em --fg-8 (some em repouso, acha-se no olho), --fg-7 no
+   hover; trilho e canto transparentes. A borda transparente com
+   background-clip é o que afina o polegar: a borda antiga em --bg-canvas
+   desenhava um retângulo claro em volta dele sobre o vidro e o paper. */
+.view::-webkit-scrollbar,
+.palette__list::-webkit-scrollbar,
+.queue-drawer__body::-webkit-scrollbar,
+.tweaks__body::-webkit-scrollbar,
+.move-dlg__list::-webkit-scrollbar,
+.crate-dest__opts::-webkit-scrollbar { width: 8px; height: 8px; }
+.view::-webkit-scrollbar { width: 10px; height: 10px; }
+.view::-webkit-scrollbar-thumb,
+.palette__list::-webkit-scrollbar-thumb,
+.queue-drawer__body::-webkit-scrollbar-thumb,
+.tweaks__body::-webkit-scrollbar-thumb,
+.move-dlg__list::-webkit-scrollbar-thumb,
+.crate-dest__opts::-webkit-scrollbar-thumb {
+  background-color: var(--fg-8);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+}
+.view::-webkit-scrollbar-thumb { border-width: 3px; }
+.view::-webkit-scrollbar-thumb:hover,
+.palette__list::-webkit-scrollbar-thumb:hover,
+.queue-drawer__body::-webkit-scrollbar-thumb:hover,
+.tweaks__body::-webkit-scrollbar-thumb:hover,
+.move-dlg__list::-webkit-scrollbar-thumb:hover,
+.crate-dest__opts::-webkit-scrollbar-thumb:hover { background-color: var(--fg-7); }
+.view::-webkit-scrollbar-track,
+.view::-webkit-scrollbar-corner,
+.palette__list::-webkit-scrollbar-track,
+.queue-drawer__body::-webkit-scrollbar-track,
+.tweaks__body::-webkit-scrollbar-track,
+.move-dlg__list::-webkit-scrollbar-track,
+.crate-dest__opts::-webkit-scrollbar-track { background: transparent; }
 
 ::selection { background: color-mix(in srgb, var(--primary, var(--blue-ring)) 30%, transparent); }
 
@@ -789,12 +871,18 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
 .empty-block[data-tone="erro"] .empty-block__text { color: var(--fg-4); }
 .empty-block[data-tone="carregando"] { border-color: transparent; background: transparent; }
 .empty-block[data-tone="carregando"] .empty-block__title { color: var(--fg-5); font-weight: 500; }
-/* Tela que caiu (ErrorBoundary do RouterView): o bloco no lugar da vista. */
-.view-crash { padding: 40px; }
+/* Tela que caiu (ErrorBoundary do RouterView): o bloco no lugar da vista,
+   no mesmo respiro do corpo das vistas (segue o modo compacto). */
+.view-crash { padding: var(--space-top) var(--space-gutter); }
 .view-crash--float {
   position: fixed; right: 16px; bottom: calc(var(--playerbar-h) + 16px);
-  z-index: 60; width: min(420px, calc(100vw - 32px)); padding: 0;
+  z-index: var(--z-notice); width: min(420px, calc(100vw - 32px)); padding: 0;
 }
+/* Rota abrindo pela primeira vez (Suspense do RouterView): o bloco de
+   carregando espera 200 ms antes de aparecer. O chunk local costuma chegar
+   antes disso, e aí nada pisca entre a vista que sai e a que entra. */
+.route-pending { padding: var(--space-top) var(--space-gutter); }
+.route-pending .empty-block { animation: state-in var(--dur-med) var(--ease-out) 200ms backwards; }
 
 /* ────────────────────────────────────────────────────────────
    COVER ART (real img or cassette fallback)
@@ -1963,7 +2051,7 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
 .palette-scrim {
   position: fixed; inset: 0;
   background: rgba(var(--scrim-rgb), 0.32);
-  z-index: 100;
+  z-index: var(--z-palette);
   /* Fechada fica montada e invisível (não display:none): com display:none
      nenhuma transição roda, e a paleta abria e fechava num salto. A
      visibility só vira hidden depois que a saída termina. */
@@ -2015,14 +2103,17 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
   color: var(--fg-1);
 }
 .palette__input::placeholder { color: var(--fg-6); font-weight: 400; }
+/* "Esc" é uma tecla como as do rodapé: mesmo raio de 4 px do .kbd (era 5). */
 .palette__esc {
   font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label);
   color: var(--fg-6);
   padding: 1px 6px;
   border: 1px solid var(--line-2);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
 }
-.palette__list { overflow-y: auto; padding: 6px 6px 12px; }
+/* overscroll contain: chegar ao fim da lista não passa a rolar a vista
+   que está atrás do véu. */
+.palette__list { overflow-y: auto; overscroll-behavior: contain; padding: 6px 6px 12px; }
 .palette__section { padding: 10px 14px 4px; font-size: var(--fs-label); font-weight: var(--label-weight); letter-spacing: var(--label-tracking); text-transform: uppercase; color: var(--fg-5); }
 .palette__error { padding: 10px 14px 4px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); color: var(--rose-fg); }
 /* A região viva fica montada vazia. Some só o padding: display:none a
@@ -2051,7 +2142,15 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
 .palette__item-text { min-width: 0; }
 .palette__item-title { font-size: var(--fs-title); font-weight: 600; color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .palette__item-sub   { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); color: var(--fg-5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.palette__item-hint  { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); color: var(--fg-6); }
+/* A dica de teclas é do item escolhido: repetida em todas as linhas ela
+   disputava a largura com o título (o rodapé já lista as teclas). As
+   outras linhas guardam o espaço, então nada pula ao trocar de item. */
+.palette__item-hint  {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); color: var(--fg-6);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.palette__item.active .palette__item-hint { opacity: 1; }
 .palette__footer {
   border-top: 1px solid var(--line-2);
   padding: 8px 14px;
@@ -2061,7 +2160,15 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
   background: var(--bg-soft);
 }
 .palette__footer span { display: inline-flex; align-items: center; gap: 6px; }
-.kbd { background: var(--bg-paper); border: 1px solid var(--line-2); padding: 1px 6px; border-radius: var(--radius-xs); color: var(--fg-4); font-weight: 500; }
+/* Tecla (kbd): mono 11 tabular onde quer que apareça, não só quando o pai
+   já é mono (rodapé da ⌘K); fora dele virava a sans no tamanho do texto. */
+.kbd {
+  display: inline-block;
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label);
+  line-height: 1.35;
+  background: var(--bg-paper); border: 1px solid var(--line-2); padding: 1px 6px; border-radius: var(--radius-xs);
+  color: var(--fg-4); font-weight: 500;
+}
 
 /* ────────────────────────────────────────────────────────────
    QUEUE DRAWER
@@ -2254,27 +2361,13 @@ section > .queue-view__why { border-bottom: 0; }
   top: 50%; left: 50%;
   transform: translate(-50%, -50%);
   padding: 5px 6px;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(var(--scrim-rgb), 0.5);
   border-radius: var(--radius-sm);
-}
-@media (prefers-reduced-motion: reduce) {
-  .npi span { animation: none; }
 }
 
 /* ────────────────────────────────────────────────────────────
-   PANELS (Signal/DSP, Settings) — StageCard pattern
+   STAT TILE (Diagnóstico do Settings)
    ──────────────────────────────────────────────────────────── */
-.panel {
-  background: var(--bg-paper);
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-xl);
-  padding: 18px 20px;
-}
-.panel__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 14px; }
-.panel__title { font-size: var(--fs-title-lg); font-weight: 600; color: var(--fg-1); margin: 0; }
-.panel__hint  { font-size: var(--fs-small); color: var(--fg-5); margin: 4px 0 0; }
-.panel__divider { border: 0; border-top: 1px solid var(--line-3); margin: 12px 0; }
-
 .stat-tile {
   background: var(--bg-paper);
   border: 1px solid var(--line-2);
@@ -2300,36 +2393,9 @@ section > .queue-view__why { border-bottom: 0; }
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
 }
 
-/* Toggle row */
-.toggle-row {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 0;
-  gap: 16px;
-}
-.toggle-row + .toggle-row { border-top: 1px solid var(--line-3); }
-.toggle-row__label { font-size: var(--fs-body); font-weight: 500; color: var(--fg-2); }
-.toggle-row__hint  { font-size: var(--fs-small); color: var(--fg-5); margin-top: 2px; }
-.toggle {
-  width: 32px; height: 18px;
-  border-radius: var(--radius-pill);
-  background: var(--fg-8);
-  border: 1px solid var(--line-2);
-  position: relative;
-  cursor: pointer;
-  transition: background var(--dur-base) var(--ease-out);
-}
-.toggle::after {
-  content: ''; position: absolute;
-  top: 1px; left: 1px;
-  width: 14px; height: 14px;
-  border-radius: 50%;
-  background: var(--bg-paper);
-  box-shadow: var(--shadow-knob);
-  transition: transform var(--dur-base) var(--ease-out);
-}
-.toggle[aria-pressed="true"] { background: var(--fg-1); }
-.toggle[aria-pressed="true"]::after { transform: translateX(13px); }
-
+/* Range (.slider): trilho de 3 px em --line-2, polegar de 12 px em
+   carbono 1 com aro paper e --shadow-knob (o mesmo do fader e do ParamRow;
+   era uma sombra solta de 0,15). No hover o polegar escurece um degrau. */
 .slider {
   -webkit-appearance: none; appearance: none;
   width: 100%; height: 3px;
@@ -2345,32 +2411,44 @@ section > .queue-view__why { border-bottom: 0; }
   width: 12px; height: 12px;
   border-radius: 50%; background: var(--fg-1);
   border: 2px solid var(--bg-paper);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+  box-shadow: var(--shadow-knob);
   cursor: pointer;
+  transition: background-color var(--dur-base) var(--ease-out);
 }
+.slider:hover:not(:disabled)::-webkit-slider-thumb { background-color: var(--fg-2); }
 .slider::-moz-range-thumb {
   width: 12px; height: 12px;
   border-radius: 50%; background: var(--fg-1);
   border: 2px solid var(--bg-paper);
+  box-shadow: var(--shadow-knob);
   cursor: pointer;
 }
 
-/* Segmented control */
+/* Segmented control. Escolhido = degrau paper com --shadow-raised; hover =
+   só a tinta sobe (sem fundo), então ligado e hover nunca se confundem. O
+   peso não muda entre os estados: a largura do botão não pula. Grupo
+   desligado (aria-disabled, ex.: knob que depende de outro no Tweaks)
+   esmaece em --disabled-opacity e não reage a hover nem a toque. */
 .segmented {
   display: inline-flex; gap: 2px;
   padding: 2px;
   background: var(--bg-tint);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-md);
+  transition: opacity var(--dur-base) var(--ease-out);
 }
 .segmented button {
   padding: 4px 10px;
   font-size: var(--fs-small); font-weight: 500;
   border-radius: var(--radius-sm);
   color: var(--fg-5);
-  transition: background var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+  transition: background var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
 }
 .segmented button:hover { color: var(--fg-1); }
+.segmented[aria-disabled="true"] { opacity: var(--disabled-opacity); }
+.segmented[aria-disabled="true"] button { cursor: not-allowed; }
+.segmented[aria-disabled="true"] button:not([aria-checked="true"]):hover { color: var(--fg-5); }
 
 /* ============================================================
    TWEAKS — painel flutuante com ajustes de fonte/zoom
@@ -2384,7 +2462,7 @@ section > .queue-view__why { border-bottom: 0; }
   border: 1px solid var(--line-2);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-hover);
-  z-index: 50;
+  z-index: var(--z-panel);
   /* Montado e invisível quando fechado (ver .palette-scrim): abre crescendo
      do canto do botão, fecha acelerando para o mesmo canto. */
   display: flex;
@@ -2442,14 +2520,19 @@ section > .queue-view__why { border-bottom: 0; }
 .tweaks__body {
   padding: 12px 14px 16px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 12px;
 }
 .tweaks__row {
   display: flex; flex-direction: column; gap: 6px;
 }
+/* Rótulo do knob (11/600, carbono 3; o 600 é deliberado, DESIGN.md) com o
+   valor atual encostado à direita, tabular para não dançar no arrasto. */
 .tweaks__label {
+  display: flex; align-items: baseline; gap: 6px;
+  min-width: 0;
   font-size: var(--fs-label); font-weight: 600; color: var(--fg-3);
-  text-transform: uppercase; letter-spacing: 0.06em;
+  text-transform: uppercase; letter-spacing: var(--label-tracking);
 }
 .tweaks__select {
   width: 100%;
@@ -2469,18 +2552,19 @@ section > .queue-view__why { border-bottom: 0; }
 /* Filho de um pai desligado (A30): o controle esmaece e a linha diz de
    quem depende. Os segmentados seguem focáveis (aria-disabled). */
 .tweaks__row.is-dependent .tweaks__label { color: var(--fg-5); }
-.tweaks__row.is-dependent .segmented { opacity: 0.55; }
-.tweaks__row.is-dependent .segmented__btn { cursor: not-allowed; }
 .tweaks__dep { margin: 0; color: var(--fg-5); }
 .tweaks__row--inline { flex-direction: row; align-items: center; justify-content: space-between; }
 .segmented button.active,
 .segmented button.is-active,
-.segmented button[aria-pressed="true"] { background: var(--bg-paper); color: var(--fg-1); box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+.segmented button[aria-pressed="true"] { background: var(--bg-paper); color: var(--fg-1); box-shadow: var(--shadow-raised); }
 
 /* ── Tweaks: elementos extras ─────────────────────────────────── */
 .tweaks__val {
+  margin-left: auto;
   font-weight: 400; color: var(--fg-5); text-transform: none;
   letter-spacing: 0; font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .tweaks__divider {
   display: flex; align-items: center; gap: 8px; margin: 4px 0 2px;
@@ -2520,6 +2604,8 @@ section > .queue-view__why { border-bottom: 0; }
   transition: background var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
 }
 .tweaks__retheme:hover { background: var(--bg-tint); color: var(--fg-1); }
+/* Dentro do rótulo (flex com gap), a margem própria dobrava o vão. */
+.tweaks__label .tweaks__retheme { margin-left: 0; }
 .tweaks__retheme:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
 /* Fundo WebGL que não iniciou (A33): o que aconteceu + a saída. */
 .tweaks__gl-fail {
@@ -2570,7 +2656,7 @@ section > .queue-view__why { border-bottom: 0; }
   list-style: none; cursor: pointer;
   padding: 2px 0;
   font-size: var(--fs-label); font-weight: 600; color: var(--fg-4);
-  text-transform: uppercase; letter-spacing: 0.06em;
+  text-transform: uppercase; letter-spacing: var(--label-tracking);
   border-radius: var(--radius-sm);
 }
 .tweaks__advanced-sum::-webkit-details-marker { display: none; }
@@ -2616,7 +2702,7 @@ section > .queue-view__why { border-bottom: 0; }
 /* Selo de progresso da medição: estático (só troca o texto por cena),
    sem animação, para não entrar no custo que está sendo medido. */
 .gl-bench-badge {
-  position: fixed; right: 16px; bottom: calc(var(--playerbar-h) + 16px); z-index: 60;
+  position: fixed; right: 16px; bottom: calc(var(--playerbar-h) + 16px); z-index: var(--z-notice);
   display: flex; align-items: baseline; gap: 8px;
   padding: 6px 12px; border-radius: var(--radius-pill);
   background: var(--bg-paper); border: 1px solid var(--line-2);
@@ -2732,7 +2818,7 @@ html[data-sidebar="icons"] .nav-item__new {
   position: absolute;
   left: calc(100% + 10px);
   top: 50%;
-  z-index: 10;
+  z-index: var(--z-tip);
   display: inline-flex; align-items: center; gap: 8px;
   padding: 5px 9px;
   border-radius: var(--radius-md);
@@ -2765,15 +2851,6 @@ html[data-sidebar="icons"] .nav-item__new {
   font-size: var(--fs-label);
   font-variant-numeric: tabular-nums;
 }
-@media (prefers-reduced-motion: reduce) {
-  .nav-tip,
-  .nav-item:hover > .nav-tip,
-  .nav-item:focus-visible > .nav-tip {
-    transform: translate(0, -50%);
-    transition: opacity var(--dur-base) linear;
-  }
-  .nav-item:hover > .nav-tip { transition-delay: 400ms; }
-}
 
 /* ── data-type="mono": substitui font-sans por font-mono ─────── */
 html[data-type="mono"] { --font-sans: var(--font-mono); }
@@ -2801,7 +2878,6 @@ html { --glow: 0; }
   .tog--blue[aria-checked="true"],
   .nav-item.active,
   .segmented button.is-active,
-  .seg button[aria-pressed="true"],
   .segmented button[aria-pressed="true"],
   .sig-pre[aria-pressed="true"],
   .sig-stat[data-on="true"],
@@ -2823,18 +2899,21 @@ html { --glow: 0; }
    So nos toggles/buttons interativos pequenos. */
 .pb-icon-btn:active,
 .pb-like:active,
-.tog:active,
-.segmented button:active,
+.tog:active:not(:disabled),
+.segmented:not([aria-disabled="true"]) button:active,
 .sm-toggle:active,
 .chip:active {
   transform: scale(0.96);
   transition: transform var(--dur-press) var(--ease-out);
 }
 /* Alvos grandes cedem menos: o tile mal afunda, o item de navegação
-   recua um pouco. Transporte (play, anterior, próxima) fica de fora. */
+   recua um pouco. Transporte (play, anterior, próxima) fica de fora.
+   O item repete o fundo e a cor na lista: só o transform aqui cortava a
+   transição do hover no meio do clique. */
 .nav-item:active {
   transform: scale(0.98);
-  transition: transform var(--dur-press) var(--ease-out);
+  transition: transform var(--dur-press) var(--ease-out),
+    background var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
 }
 .hero-tile:active {
   transform: scale(0.995);
@@ -3121,6 +3200,11 @@ html { --glow: 0; }
   letter-spacing: -0.02em;
 }
 .fader[data-active="true"] .fader__hz { color: var(--fg-1); font-weight: 600; }
+/* O trilho NÃO recorta: o recorte da pílula fica no .fader__clip (zero e
+   preenchimento). Com overflow no trilho, o polegar de 14 px perdia 1 px
+   de cada lado contra a borda (o miolo tem 12) e, nas pontas (+36/-36),
+   metade dele: um círculo com aresta reta. O polegar anda dentro do miolo
+   (Fader.tsx), então em ±36 ele encaixa na ponta arredondada. */
 .fader__track {
   position: relative;
   width: 14px;
@@ -3128,7 +3212,13 @@ html { --glow: 0; }
   background: var(--bg-tint);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-pill);
+}
+.fader__clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   overflow: hidden;
+  pointer-events: none;
 }
 .fader__zero {
   position: absolute;
@@ -3152,7 +3242,7 @@ html { --glow: 0; }
   left: 50%;
   width: 14px; height: 14px;
   margin-left: -7px;
-  margin-bottom: -7px;
+  pointer-events: none;
   background: var(--fg-1);
   border: 2px solid var(--bg-paper);
   border-radius: 50%;
@@ -3316,6 +3406,8 @@ html { --glow: 0; }
   letter-spacing: 0.02em;
   color: var(--fg-5);
   display: grid; place-items: center;
+  transition: background var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
 }
 .sm-toggle:hover { border-color: var(--fg-8); color: var(--fg-1); }
 .sm-toggle[data-on="true"][data-kind="solo"] {
@@ -3344,7 +3436,6 @@ html { --glow: 0; }
   color: var(--fg-5);
   margin-bottom: 4px;
 }
-.mode-group__wrap { display: flex; flex-direction: column; }
 .eq-gains {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -3358,7 +3449,6 @@ html { --glow: 0; }
   column-gap: 24px;
   row-gap: 8px;
 }
-.params--single { grid-template-columns: 1fr; }
 .param-row {
   display: grid;
   grid-template-columns: 80px 1fr 64px;
@@ -3392,12 +3482,14 @@ html { --glow: 0; }
   background: var(--fg-3);
   border-radius: inherit;
 }
+/* 12 px, o mesmo polegar do .slider. Com 11 px o centro caía em meio
+   pixel (margem de -5,5) e o círculo saía borrado em qualquer zoom. */
 .param-row__thumb {
   position: absolute;
   top: 50%;
-  width: 11px; height: 11px;
-  margin-left: -5.5px;
-  margin-top: -5.5px;
+  width: 12px; height: 12px;
+  margin-left: -6px;
+  margin-top: -6px;
   background: var(--fg-1);
   border: 2px solid var(--bg-paper);
   border-radius: 50%;
@@ -3512,8 +3604,14 @@ html { --glow: 0; }
 }
 .tog:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
 .tog:disabled { cursor: not-allowed; opacity: var(--disabled-opacity); }
+/* Hover sobe um degrau de tinta na borda (desligado) ou no trilho (ligado). */
+.tog:hover:not(:disabled) { border-color: var(--fg-4); }
 .tog[aria-checked="true"] { background: var(--fg-1); border-color: var(--fg-1); }
-.tog[aria-checked="true"]::after { transform: translateX(12px); background: var(--bg-paper); }
+.tog:not(.tog--blue)[aria-checked="true"]:hover:not(:disabled) { background: var(--fg-2); border-color: var(--fg-2); }
+/* Miolo de 28 px (30 menos a borda): a bolinha de 12 px anda 14 px e fica
+   a 1 px das duas pontas. Com 12 px ela parava a 3 px da ponta direita:
+   ligado e desligado tinham folgas diferentes. */
+.tog[aria-checked="true"]::after { transform: translateX(14px); background: var(--bg-paper); }
 .tog--blue[aria-checked="true"] { background: var(--blue-fg); border-color: var(--blue-fg); }
 
 /* ════════════════════════════════════════════════════════════
@@ -4110,7 +4208,6 @@ html { --glow: 0; }
   gap: 14px;
 }
 .set-panel__title { font-size: var(--fs-title); font-weight: 600; color: var(--fg-1); margin: 0; }
-.set-panel__sub { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); color: var(--fg-5); }
 .set-row {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -4144,68 +4241,30 @@ html { --glow: 0; }
   gap: 10px;
   justify-content: flex-end;
 }
-
-/* Segmented control (Light/Dark/Auto, Off/Subtle/Default/Pulse) */
-.seg {
-  display: inline-flex;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-md);
-  overflow: hidden;
+/* Linha de uma coluna só (calculadora de contraste): sem a coluna do
+   controle, o conteúdo ocupa a linha inteira em vez de parar 32 px antes. */
+.set-row--col { grid-template-columns: minmax(0, 1fr); }
+.set-row__hint--err { color: var(--rose-fg); }
+.set-loading {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-label); color: var(--fg-5);
 }
-.seg button {
-  padding: 5px 12px;
-  font-size: var(--fs-small);
-  font-weight: 500;
-  color: var(--fg-5);
-  background: var(--bg-paper);
-  border: 0;
-  border-right: 1px solid var(--line-2);
-  transition: background var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
-  cursor: pointer;
+/* Calculadora de contraste do tema (era tudo style inline). */
+.set-contrast { min-width: 0; }
+.set-contrast__head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin-bottom: 8px;
 }
-.seg button:last-child { border-right: 0; }
-.seg button:hover { background: var(--bg-soft); color: var(--fg-1); }
-.seg button[aria-pressed="true"] {
-  background: var(--fg-1);
-  color: var(--bg-paper);
-}
-
-/* Inline slider for settings */
-.set-slider {
-  display: flex; align-items: center; gap: 12px;
-}
-.set-slider__track {
-  width: 180px;
-  height: 3px;
-  background: var(--line-2);
-  border-radius: var(--radius-pill);
-  position: relative;
-  cursor: pointer;
-}
-.set-slider__fill {
-  position: absolute;
-  top: 0; bottom: 0; left: 0;
-  background: var(--fg-3);
-  border-radius: inherit;
-}
-.set-slider__thumb {
-  position: absolute;
-  top: 50%;
-  width: 12px; height: 12px;
-  margin-left: -6px; margin-top: -6px;
-  background: var(--fg-1);
-  border: 2px solid var(--bg-paper);
-  border-radius: 50%;
-  box-shadow: var(--shadow-knob);
-}
-.set-slider__val {
-  font-family: var(--font-mono);
+.set-contrast__grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 2px 12px; align-items: center;
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
   font-size: var(--fs-label);
-  color: var(--fg-1);
-  font-variant-numeric: tabular-nums;
-  min-width: 32px;
-  text-align: right;
 }
+.set-contrast__pair { color: var(--fg-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-contrast__ratio { color: var(--fg-3); text-align: right; }
+.set-contrast__badge { padding: 1px 6px; line-height: 1.6; justify-self: start; }
+.set-contrast__legend { margin-top: 6px; }
 
 .set-folder-btn {
   display: inline-flex;
@@ -4278,7 +4337,7 @@ html { --glow: 0; }
 }
 .set-sync[data-stale] .set-sync__dot { background: var(--amber-ring); }
 .set-sync[data-stale] .set-row__hint { color: var(--amber-fg); }
-.set-kbd { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-label); padding: 2px 7px; }
+.set-kbd { padding: 2px 7px; }
 
 /* Badge de status (calculadora WCAG do Settings). Portado do
    components.css órfão, que nunca entrou no bundle, para os tokens
@@ -6046,8 +6105,9 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
 /* ────────────────────────────────────────────────────────────
    REDUZIR MOVIMENTO (bloco único, A16). Com a preferência do sistema
    ligada: nada desliza, pulsa ou quica; o que precisa aparecer aparece
-   por opacidade curta. Os três blocos locais antigos (.npi, eyebrow da
-   Stations, .sel-bar) seguem valendo; este cobre o resto. O fundo
+   por opacidade curta. Blocos locais que ainda existem fora daqui:
+   pulso do Curtir (barra), Crate e Tidal; os do .npi e do .nav-tip
+   entraram aqui ou saíram (08/12). O fundo
    animado (WebGL/2D) acalma pelo sinal, não por CSS. O que é só
    opacidade ou cor (estados que aparecem, crossfade da capa, linha atual,
    seleção) continua: confirma a ação sem mover nada.
@@ -6112,15 +6172,35 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
   /* Fundo: troca focused/ambient sem a rampa de 420 ms no filtro. */
   .app-bg { transition: opacity var(--dur-base) linear; }
 
+  /* Dica do modo só-ícones: aparece no lugar, sem deslizar 4 px (a espera
+     de 400 ms no hover fica). Era um bloco local, junto do .nav-tip. */
+  .nav-tip,
+  .nav-item:hover > .nav-tip,
+  .nav-item:focus-visible > .nav-tip,
+  .bridge-chip:hover > .nav-tip,
+  .bridge-chip:focus-visible > .nav-tip {
+    transform: translate(0, -50%);
+    transition: opacity var(--dur-base) linear;
+  }
+  .nav-item:hover > .nav-tip,
+  .bridge-chip:hover > .nav-tip { transition-delay: 400ms; }
+
+  /* Interruptor: a bolinha troca de lado sem deslizar; chevrons de
+     Avançado e Diagnóstico trocam de posição sem girar. */
+  .tog::after { transition: background var(--dur-base) linear; }
+  .tweaks__advanced-chev,
+  .set-diag__chev { transition: none; }
+
   /* Hover que levanta e toque que afunda viram só tom. */
   .card:hover .card__cover,
   .pl-card:hover .pl-card__pin,
   .pb-btn--primary:hover,
   .pb-icon-btn:active,
   .pb-like:active,
-  .tog:active,
-  .segmented button:active,
+  .tog:active:not(:disabled),
+  .segmented:not([aria-disabled="true"]) button:active,
   .sm-toggle:active,
+  .tl-dot:active,
   .chip:active,
   .nav-item:active,
   .hero-tile:active,

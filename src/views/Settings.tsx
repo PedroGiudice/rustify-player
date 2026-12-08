@@ -278,7 +278,7 @@ export default function Settings() {
             <div class="set-row__control">
               <Show
                 when={themes()}
-                fallback={<span class="mono" style={{ "font-size": "var(--fs-label)", color: "var(--fg-5)" }}>carregando…</span>}
+                fallback={<span class="set-loading">carregando…</span>}
               >
                 {(t) => (
                   <span class="select-shell">
@@ -302,7 +302,7 @@ export default function Settings() {
 
           <Show when={themeError()}>
             <div class="set-row">
-              <div class="set-row__hint" role="alert" style={{ color: "var(--rose-fg)" }}>
+              <div class="set-row__hint set-row__hint--err" role="alert">
                 Não consegui aplicar o tema. {themeError()}
               </div>
             </div>
@@ -310,47 +310,37 @@ export default function Settings() {
 
           <Show when={contrast().length > 0}>
             <div class="set-row set-row--col">
-              <div style={{ width: "100%" }}>
-                <div class="set-row__label" style={{ "margin-bottom": "8px" }}>
+              <div class="set-contrast">
+                <div class="set-row__label set-contrast__head">
                   Contraste (WCAG)
                   <Show when={failingContrast().length > 0}>
-                    <span
-                      class="status-pill status-pill--err"
-                      style={{ "margin-left": "8px", "vertical-align": "middle" }}
-                    >
+                    <span class="status-pill status-pill--err">
                       {plural(failingContrast().length, "falha", "falhas")}
                     </span>
                   </Show>
                   <Show when={largeOnlyContrast().length > 0}>
-                    <span
-                      class="status-pill status-pill--warn"
-                      style={{ "margin-left": "8px", "vertical-align": "middle" }}
-                    >
+                    <span class="status-pill status-pill--warn">
                       {`${largeOnlyContrast().length} só em texto grande`}
                     </span>
                   </Show>
                   <Show when={failingContrast().length === 0 && largeOnlyContrast().length === 0}>
-                    <span
-                      class="status-pill status-pill--ok"
-                      style={{ "margin-left": "8px", "vertical-align": "middle" }}
-                    >
-                      Contraste ok
-                    </span>
+                    <span class="status-pill status-pill--ok">Contraste ok</span>
                   </Show>
                 </div>
-                {/* Tabela compacta com todos os pares */}
-                <div style={{ display: "grid", "grid-template-columns": "1fr auto auto", gap: "2px 12px", "font-size": "var(--fs-label)", "font-family": "var(--font-mono)", "font-variant-numeric": "tabular-nums" }}>
+                {/* Tabela compacta com todos os pares; o par longo leva
+                    reticências e o nome inteiro no title. */}
+                <div class="set-contrast__grid">
                   <For each={contrast()}>
                     {(c) => (
                       <>
-                        <span style={{ color: "var(--fg-4)", "overflow": "hidden", "text-overflow": "ellipsis", "white-space": "nowrap" }}>{c.pair}</span>
-                        <span style={{ color: "var(--fg-3)", "text-align": "right" }}>{c.ratio.toFixed(2)}:1</span>
-                        <span class={wcagBadgeClass(c)} style={{ padding: "1px 5px", "line-height": "1.6" }}>{wcagText(c)}</span>
+                        <span class="set-contrast__pair" title={c.pair}>{c.pair}</span>
+                        <span class="set-contrast__ratio">{c.ratio.toFixed(2).replace(".", ",")}:1</span>
+                        <span class={`${wcagBadgeClass(c)} set-contrast__badge`}>{wcagText(c)}</span>
                       </>
                     )}
                   </For>
                 </div>
-                <div class="set-row__hint" style={{ "margin-top": "6px" }}>
+                <div class="set-row__hint set-contrast__legend">
                   AA = 4,5:1 · AAA = 7:1 · AA texto grande = 3:1
                 </div>
               </div>
@@ -484,7 +474,7 @@ export default function Settings() {
                       </button>
                     }
                   >
-                    <div style={{ display: "flex", gap: "8px" }}>
+                    <div class="set-row__control">
                       <button class="set-folder-btn set-folder-btn--accent" disabled={installing()} onClick={handleInstall} type="button">
                         {installing() ? "Instalando…" : "Instalar atualização"}
                       </button>
@@ -567,25 +557,28 @@ export default function Settings() {
 
           <Show when={data()}>
             <div class="stat-grid set-diag__stats">
+              {/* Rótulo em caixa normal no texto (o CSS põe em caixa-alta): o
+                  leitor de tela lia "FAIXAS" letra por letra. O campo genre é
+                  a pasta de 1º nível, isto é, a playlist (glossário). */}
               <div class="stat-tile">
-                <span class="stat-tile__label">FAIXAS</span>
+                <span class="stat-tile__label">Faixas</span>
                 <span class="stat-tile__value">{tracksTotal()}</span>
                 <span class="stat-tile__sub">indexadas</span>
               </div>
               <div class="stat-tile">
-                <span class="stat-tile__label">ÁLBUNS</span>
+                <span class="stat-tile__label">Álbuns</span>
                 <span class="stat-tile__value">{albumsCount()}</span>
                 <span class="stat-tile__sub">distintos</span>
               </div>
               <div class="stat-tile">
-                <span class="stat-tile__label">ARTISTAS</span>
+                <span class="stat-tile__label">Artistas</span>
                 <span class="stat-tile__value">{artistsCount()}</span>
                 <span class="stat-tile__sub">distintos</span>
               </div>
               <div class="stat-tile">
-                <span class="stat-tile__label">GÊNEROS</span>
+                <span class="stat-tile__label">Playlists</span>
                 <span class="stat-tile__value">{genresPopulated()}</span>
-                <span class="stat-tile__sub">preenchidos</span>
+                <span class="stat-tile__sub">com faixas</span>
               </div>
             </div>
           </Show>
