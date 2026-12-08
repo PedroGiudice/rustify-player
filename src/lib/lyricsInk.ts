@@ -88,8 +88,9 @@ const toHex = (c: Rgb) =>
   "#" + [c.r, c.g, c.b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
 
 /** Anda a luminosidade HSL em passos de 0,01 na direção `dir` até o
-    contraste contra `baseY` atingir `target` (ou o limite 0..1). */
-function walk(h: number, s: number, l: number, dir: 1 | -1, baseY: number, target: number): string {
+    contraste contra `baseY` atingir `target` (ou o limite 0..1). O herói
+    do Now Playing (lib/heroInk.ts) usa a mesma caminhada. */
+export function walkToContrast(h: number, s: number, l: number, dir: 1 | -1, baseY: number, target: number): string {
   let hex = hslToHex(h, s, l);
   for (;;) {
     if (contrastRatio(relLuminance(hex) ?? 0, baseY) >= target) return hex;
@@ -125,12 +126,12 @@ export function lyricsInk(surfaces: Rgb | Rgb[]): Record<LyricsInkVar, string> {
       : LYRICS_MIN_RATIO[v];
     const hsl = hexToHsl(LYRICS_DESIGN_INK[v])!;
     if (lightText) {
-      out[v] = walk(hsl.h, hsl.s, hsl.l, 1, baseY, target);
+      out[v] = walkToContrast(hsl.h, hsl.s, hsl.l, 1, baseY, target);
     } else {
       // Espelho da escala, começando sempre do lado escuro da superfície
       // (um tom claro espelhado podia nascer mais claro que o vidro).
       const start = Math.max(0, Math.min(1 - hsl.l, surfaceL - 0.02));
-      out[v] = walk(hsl.h, hsl.s, Math.round(start * 100) / 100, -1, baseY, target);
+      out[v] = walkToContrast(hsl.h, hsl.s, Math.round(start * 100) / 100, -1, baseY, target);
     }
     if (LINE_CHAIN.includes(v)) prev = ratioOf(out[v]);
   }
