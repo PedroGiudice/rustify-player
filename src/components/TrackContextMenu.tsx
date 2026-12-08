@@ -48,6 +48,16 @@ export function stationOf(trackId: string): { id: string; name?: string } | null
 
 const EDGE = 8;
 
+/** Zoom do Tweaks no <html>. As medidas (evento, getBoundingClientRect,
+    innerWidth) vêm na escala da tela; o left/top do menu, que mora dentro
+    do <html> com zoom, é multiplicado por ele. Sem dividir, com o zoom 1,1
+    do dono o menu abria 10% à direita e abaixo do clique e a virada perto
+    da borda caía fora da janela (medido no ui-lab, 08/12/2026). */
+export function rootZoom(): number {
+  const z = parseFloat(getComputedStyle(document.documentElement).zoom || "1");
+  return Number.isFinite(z) && z > 0 ? z : 1;
+}
+
 /** Onde o menu abre. Sem espaço embaixo (ou à direita), vira para o outro
     lado do ponto de abertura, como o menu do sistema: pelo "Mais opções" da
     barra do player, encostar o menu na borda punha a lista por cima do
@@ -80,7 +90,8 @@ export function TrackContextMenu() {
   createEffect(() => {
     const st = trackMenu();
     if (!st) return;
-    setPos({ x: st.x, y: st.y });
+    const z = rootZoom();
+    setPos({ x: st.x / z, y: st.y / z });
     if (st.track.id) {
       libIsLiked(st.track.id).then(setLikedLocal).catch(() => setLikedLocal(false));
     } else {
@@ -91,7 +102,8 @@ export function TrackContextMenu() {
     requestAnimationFrame(() => {
       if (!menuEl || trackMenu() !== st) return;
       const r = menuEl.getBoundingClientRect();
-      setPos(placeMenu(st, r.width, r.height, window.innerWidth, window.innerHeight));
+      const p = placeMenu(st, r.width, r.height, window.innerWidth, window.innerHeight);
+      setPos({ x: p.x / z, y: p.y / z });
       if (st.anchor) items()[0]?.focus();
       else menuEl.focus({ preventScroll: true });
     });

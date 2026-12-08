@@ -1978,18 +1978,21 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
 }
 .pb-cover { width: 44px; height: 44px; flex: none; cursor: pointer; border-radius: var(--radius-md); overflow: hidden; }
 /* A linha inteira (título e artista) abre o Now Playing, então o cursor é
-   do bloco, não só do título. O bloco tem a largura do texto; o coração
-   (margin-left: auto) fica preso na ponta da coluna e não anda quando o
-   título da faixa nova é mais curto ou mais longo. */
-.pb-meta { min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; cursor: pointer; }
-.pb-left > .pb-like { margin-left: auto; }
+   do bloco, não só do título. O bloco tem largura fixa (260 px, cede se a
+   coluna for menor): o coração vem logo depois dele, não anda quando o
+   título da faixa nova é mais curto ou mais longo e fica junto da faixa.
+   Preso na ponta da coluna (08/12, fase 1) ele caía a ~170 px do título,
+   colado no transporte. */
+.pb-meta { flex: 0 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; cursor: pointer; }
 /* Curtir e Mais opções são um par: 4 px entre eles, como no transporte (o
    gap de 12 da coluna os separava como se fossem grupos diferentes). */
 .pb-left > .pb-like + .pb-icon-btn { margin-left: -8px; }
 .pb-title { font-size: var(--fs-title); font-weight: 600; color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pb-title:hover { text-decoration: underline; text-decoration-color: var(--fg-7); text-underline-offset: 3px; }
 /* Selos não encolhem; quem cede é o texto do artista, com reticências (A2). */
-.pb-artist { display: flex; align-items: center; min-width: 0; font-size: var(--fs-small); color: var(--fg-5); white-space: nowrap; }
+/* Altura fixa na do selo (11 x 1,3 + borda): com ou sem selo a linha mede o
+   mesmo, e a barra não sobe 1 px ao entrar numa station ou no rádio. */
+.pb-artist { display: flex; align-items: center; min-width: 0; min-height: calc(var(--fs-label) * 1.3 + 2px); font-size: var(--fs-small); color: var(--fg-5); white-space: nowrap; }
 .pb-artist__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Selo de proveniência da fila (station / playlist / rádio com o grau de
@@ -2000,17 +2003,16 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
   font-family: var(--font-mono); font-variant-numeric: tabular-nums;
   font-size: var(--fs-label);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--label-tracking);
   text-transform: uppercase;
   color: var(--fg-6);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-xs);
   padding: 0 4px;
   margin-right: 6px;
-  /* Selo com a borda cabe na linha do artista (12 x 1,25): com 1,3 ele dava
-     16,3 px contra 15, e a barra subia 1 px ao entrar numa station ou no
-     rádio e descia ao voltar para o álbum. */
-  line-height: calc(var(--fs-small) * 1.25 - 2px);
+  /* 1,3: o acento do "RÁDIO" precisa de ar até a borda (com a linha
+     encolhida ele encostava). A linha do artista tem a altura do selo. */
+  line-height: 1.3;
 }
 /* Selo de primeira escuta: aparece por opacidade junto com a faixa. */
 .pb-src--first { animation: state-in var(--dur-med) var(--ease-out); }
@@ -2043,7 +2045,7 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
    curtir (PlayerBar.onLike): descurtir e carregar faixa curtida não pulsam.
    Só transform; 240 ms não tem token de duração próprio (o mais longo é
    --dur-med, 180 ms, curto demais para o retorno ler). */
-.pb-like--pulse iconify-icon { animation: pb-like-pulse 240ms var(--ease-out); }
+.pb-like--pulse iconify-icon { animation: pb-like-pulse var(--dur-enter) var(--ease-out); }
 @keyframes pb-like-pulse {
   0%   { transform: scale(1); }
   45%  { transform: scale(1.22); }
@@ -2062,7 +2064,9 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
 .pb-meter[data-empty] { visibility: hidden; }
 .pb-meter__ch {
   position: relative; height: 3px; overflow: hidden;
-  background: var(--line-2); border-radius: var(--radius-pill);
+  /* Carbono 8: em line-2 (1,1:1 no Really Dark) o trilho sumia e o pico
+     retido aparecia como um ponto solto ao lado de um traço. */
+  background: var(--fg-8); border-radius: var(--radius-pill);
 }
 .pb-meter__fill, .pb-meter__peak { position: absolute; inset: 0; }
 .pb-meter__fill { background: var(--fg-3); transform-origin: left center; transform: scaleX(0); }
@@ -2074,7 +2078,7 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
 /* Clip: a marca engrossa no sinal de erro e o trilho tinge enquanto o pico
    retido dura. Só trocar a cor deixava a marca de 1 px MAIS apagada que o
    pico normal no Really Dark. */
-.pb-meter__ch[data-clip="true"] { background: color-mix(in srgb, var(--rose-ring) 28%, var(--line-2)); }
+.pb-meter__ch[data-clip="true"] { background: color-mix(in srgb, var(--rose-ring) 28%, var(--fg-8)); }
 .pb-meter__ch[data-clip="true"] .pb-meter__peak::after { width: 3px; background: var(--rose-ring); }
 
 /* Confirmação de enfileirar: "+N" (ou "já está tocando") ACIMA do ícone da
@@ -2219,10 +2223,6 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
   color: var(--fg-4);
 }
 .pb-tech__sep { color: var(--fg-7); }
-/* "FLAC 16/44", "FLAC 24/96" e "CD em 24/96" ocupam a mesma largura: a
-   pílula não muda de tamanho entre faixas comuns e o medidor ao lado não
-   anda. Só o "Lossy 16,1 kHz" (aviso) alarga. */
-.pb-tech__q { min-width: 11ch; text-align: center; }
 /* Verde sem halo: "tudo certo" não compete com o âmbar. Só o aviso brilha. */
 .pb-tech__dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green-ring); }
 /* Faixa lossy por dentro (corte espectral medido): o ponto do caminho do sinal vira aviso. */
@@ -2368,7 +2368,7 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
   position: fixed;
   top: var(--titlebar-h); right: 0; bottom: var(--playerbar-h); left: 0;
   background: rgba(var(--scrim-rgb), 0.32);
-  z-index: 90; opacity: 0; pointer-events: none;
+  z-index: var(--z-scrim); opacity: 0; pointer-events: none;
   transition: opacity var(--dur-med) var(--ease-in);
 }
 .queue-scrim[data-open="true"] { opacity: 1; pointer-events: auto; transition: opacity var(--dur-enter) var(--ease-out); }
@@ -2379,7 +2379,7 @@ html[data-density="compact"] .lib-panel { --lib-sticky-top: 36px; }
   background: var(--bg-paper);
   border-left: 1px solid var(--line-2);
   box-shadow: var(--shadow-hover);
-  z-index: 95;
+  z-index: var(--z-drawer);
   transform: translateX(100%);
   /* Fechada sai do Tab e do leitor de tela (o componente põe inert); o
      visibility vira só no fim da saída, para a gaveta não sumir no meio. */
@@ -4955,7 +4955,7 @@ html[data-density="compact"] .lib-hero__cover { width: 140px; height: 140px; }
    unico CSS do desktop (o components.css orfao foi removido). */
 .track-ctx-menu {
   position: fixed;
-  z-index: 300;
+  z-index: var(--z-menu);
   min-width: 186px;
   padding: 6px;
   background: var(--bg-paper);
@@ -5018,8 +5018,10 @@ html[data-density="compact"] .lib-hero__cover { width: 140px; height: 140px; }
   width: 100%; border: 0; background: transparent;
   font: inherit; text-align: left; color: inherit;
 }
-.move-dlg__item:hover:not(:disabled),
-.move-dlg__item:focus-visible { background: var(--bg-soft); outline: 0; }
+/* Hover só tinge; o foco de teclado tinge e ganha o anel por dentro, para
+   distinguir onde está o teclado de onde está o ponteiro. */
+.move-dlg__item:hover:not(:disabled) { background: var(--bg-soft); }
+.move-dlg__item:focus-visible { background: var(--bg-soft); outline: var(--focus-outline); outline-offset: -2px; }
 .move-dlg__item:disabled { cursor: default; opacity: var(--disabled-opacity); }
 .move-dlg__item .palette__item-title,
 .move-dlg__item .palette__item-sub { display: block; }
@@ -6144,7 +6146,7 @@ html[data-density="compact"] .tracks > .tracks__head.tracks__idx { justify-conte
   bottom: calc(var(--playerbar-h) + 14px);
   display: flex; justify-content: center;
   /* Abaixo do Tweaks (50) e dos overlays (fila 95, paleta 100, menu 300). */
-  z-index: 45; pointer-events: none;
+  z-index: var(--z-selbar); pointer-events: none;
 }
 .app[data-cinema="true"] .sel-bar-wrap { display: none; }
 /* Com a barra na tela (SelectionBar põe data-selbar no <html>), a vista
@@ -6189,7 +6191,7 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
 .toast-region {
   position: fixed; right: 16px;
   bottom: calc(var(--playerbar-h) + 14px);
-  z-index: 120; pointer-events: none;
+  z-index: var(--z-toast); pointer-events: none;
   display: flex; justify-content: flex-end;
   max-width: min(420px, calc(100vw - 32px));
 }
@@ -6240,8 +6242,10 @@ html[data-selbar] .view::after { content: ""; display: block; height: 40px; }
 }
 .toast__close:hover { background: var(--bg-soft); color: var(--fg-1); }
 .toast__action:focus-visible, .toast__close:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+/* Movimento reduzido: o aviso aparece e some só por opacidade. (A barra de
+   seleção fica com o bloco único do fim; este é só do aviso, que lá falta.) */
 @media (prefers-reduced-motion: reduce) {
-  .sel-bar, .toast { animation: none; }
+  .toast { animation: state-in var(--dur-base) linear; }
   .toast[data-leaving="true"] { animation: leave-out var(--dur-base) linear forwards; }
 }
 /* === Crate > Tidal: busca === */
