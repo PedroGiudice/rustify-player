@@ -317,7 +317,7 @@ describe("Crate — cooldown", () => {
     await waitFor(() => {
       expect(btn.getAttribute("data-cooldown")).toBe("true");
     });
-    expect(btn.textContent).toContain("4s");
+    expect(btn.textContent).toContain("4 s");
     expect(container.querySelector(".crate-banner")).toBeFalsy();
   });
 

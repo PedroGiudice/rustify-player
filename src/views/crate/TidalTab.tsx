@@ -227,8 +227,8 @@ function TrackRow(props: {
     <div class="tdl-row">
       <Cover url={props.t.capa} />
       <div class="tdl-main">
-        <span class="tdl-title">{props.t.titulo}</span>
-        <span class="tdl-sub">{trackSub(props.t)}</span>
+        <span class="tdl-title" title={props.t.titulo}>{props.t.titulo}</span>
+        <span class="tdl-sub" title={trackSub(props.t)}>{trackSub(props.t)}</span>
       </div>
       <Marks hires={props.t.hires} owned={!!props.owned} />
       <span class="tdl-num">{fmtDur(props.t.duracao_s * 1000)}</span>
@@ -269,8 +269,8 @@ function AlbumRow(props: { a: TidalAlbum; job: RowJob; onOpen: (a: TidalAlbum) =
     <div class="tdl-row tdl-row--link" onClick={() => props.onOpen(props.a)}>
       <Cover url={props.a.capa} />
       <div class="tdl-main">
-        <span class="tdl-title">{props.a.titulo}</span>
-        <span class="tdl-sub">{sub()}</span>
+        <span class="tdl-title" title={props.a.titulo}>{props.a.titulo}</span>
+        <span class="tdl-sub" title={sub()}>{sub()}</span>
       </div>
       <Marks hires={props.a.hires} owned={false} />
       <span class="tdl-num">{fmtListDur(props.a.duracao_s * 1000)}</span>
@@ -294,7 +294,7 @@ function ArtistRow(props: { a: TidalArtist; onOpen: (a: TidalArtist) => void }) 
     <button type="button" class="tdl-row tdl-row--link tdl-row--btn" onClick={() => props.onOpen(props.a)}>
       <Cover url={props.a.foto} round />
       <span class="tdl-main">
-        <span class="tdl-title">{props.a.nome}</span>
+        <span class="tdl-title" title={props.a.nome}>{props.a.nome}</span>
         <span class="tdl-sub">Artista</span>
       </span>
       <span />
@@ -310,8 +310,8 @@ function PlaylistRow(props: { p: TidalPlaylist; onOpen: (p: TidalPlaylist) => vo
     <button type="button" class="tdl-row tdl-row--link tdl-row--btn" onClick={() => props.onOpen(props.p)}>
       <Cover url={props.p.capa} />
       <span class="tdl-main">
-        <span class="tdl-title">{props.p.titulo}</span>
-        <span class="tdl-sub">{sub()}</span>
+        <span class="tdl-title" title={props.p.titulo}>{props.p.titulo}</span>
+        <span class="tdl-sub" title={sub()}>{sub()}</span>
       </span>
       <span />
       <span class="tdl-num">{fmtListDur(props.p.duracao_s * 1000)}</span>
@@ -393,7 +393,7 @@ function ArtistView(props: {
         </div>
       </Show>
 
-      <Show when={data()} fallback={<Show when={!err()}><div class="tdl-placeholder" aria-busy="true" /></Show>}>
+      <Show when={data()} fallback={<Show when={!err()}><div class="tdl-placeholder" aria-busy="true">Carregando…</div></Show>}>
         {(d) => (
           <>
             <Show when={d().populares.length > 0}>
@@ -658,7 +658,7 @@ function PreviewView(props: {
         </div>
       </Show>
 
-      <Show when={data()} fallback={<Show when={!err()}><div class="tdl-placeholder" aria-busy="true" /></Show>}>
+      <Show when={data()} fallback={<Show when={!err()}><div class="tdl-placeholder" aria-busy="true">Carregando…</div></Show>}>
         {(d) => (
           <>
             <div class="tdl-tools">
@@ -695,8 +695,8 @@ function PreviewView(props: {
                       <Cover url={t.capa} />
                     </Show>
                     <span class="tdl-main">
-                      <span class="tdl-title">{t.titulo}</span>
-                      <span class="tdl-sub">{trackSub(t)}</span>
+                      <span class="tdl-title" title={t.titulo}>{t.titulo}</span>
+                      <span class="tdl-sub" title={trackSub(t)}>{trackSub(t)}</span>
                     </span>
                     <Marks hires={t.hires} owned={ownedIds().has(t.id)} />
                     <span class="tdl-num">{fmtDur(t.duracao_s * 1000)}</span>
@@ -1046,9 +1046,14 @@ export default function TidalTab(props: Props) {
               || (kind() === "link" ? !resolvedDest() : kind() !== "text")
             }
           >
-            <Show when={kind() === "link"} fallback={<><Icon name={ICONS.search} size={12} /> Buscar</>}>
-              <Icon name={ICONS.download} size={12} /> {submitting() ? "Enviando…" : "Baixar"}
-            </Show>
+            {/* Rótulos empilhados na mesma célula (só um aparece): o botão tem a
+                largura do maior e a pasta ao lado não anda ao colar um link. */}
+            <Icon name={kind() === "link" ? ICONS.download : ICONS.search} size={12} />
+            <span class="crate-btn__lbls">
+              <span aria-hidden={kind() === "link" ? "true" : undefined} data-on={kind() !== "link" ? "true" : undefined}>Buscar</span>
+              <span aria-hidden={kind() === "link" && !submitting() ? undefined : "true"} data-on={kind() === "link" && !submitting() ? "true" : undefined}>Baixar</span>
+              <span aria-hidden={kind() === "link" && submitting() ? undefined : "true"} data-on={kind() === "link" && submitting() ? "true" : undefined}>Enviando…</span>
+            </span>
           </button>
           {destPicker("top")}
         </div>
@@ -1139,7 +1144,7 @@ export default function TidalTab(props: Props) {
             </div>
           </Show>
           <Show when={!result() && searchState() === "loading"}>
-            <div class="tdl-placeholder" aria-busy="true" />
+            <div class="tdl-placeholder" aria-busy="true">Carregando…</div>
           </Show>
           <Show when={result() && !isEmptyResult()}>
             <div class="tdl-results" data-stale={searchState() === "loading" ? "true" : undefined}>
@@ -1178,7 +1183,7 @@ export default function TidalTab(props: Props) {
           {/* Convite só com o campo usável (A25): com a VM fora ou sem token,
               o banner acima já diz o que falta. */}
           <Show when={!locked()}>
-            <Show when={props.load !== "loading" || props.jobs.length > 0} fallback={<div class="tdl-placeholder" aria-busy="true" />}>
+            <Show when={props.load !== "loading" || props.jobs.length > 0} fallback={<div class="tdl-placeholder" aria-busy="true">Carregando…</div>}>
               <div class="crate-empty-wrap">
                 <div class="crate-empty">
                   <Icon name={ICONS.search} size={26} />

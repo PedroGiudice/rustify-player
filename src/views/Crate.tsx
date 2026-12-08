@@ -246,7 +246,7 @@ function formatSpeed(bps: number): string {
 }
 
 function formatAgo(secs: number): string {
-  if (secs < 60) return `${secs}s`;
+  if (secs < 60) return `${secs} s`;
   return `${Math.round(secs / 60)} min`;
 }
 
@@ -469,7 +469,9 @@ function StateLine(props: { state: RowState; job: DownloadJob | null; owned: Res
             <Icon name={ICONS.check} size={10} /> no acervo
           </span>
           <Show when={props.owned}>
-            <span class="crate-st-dim">já estava: {props.owned!.artist} — {props.owned!.title}</span>
+            <span class="crate-st-dim" title={`já estava: ${props.owned!.artist} — ${props.owned!.title}`}>
+              já estava: {props.owned!.artist} — {props.owned!.title}
+            </span>
           </Show>
         </Show>
 
@@ -508,8 +510,11 @@ function StateLine(props: { state: RowState; job: DownloadJob | null; owned: Res
               <>
                 <span class="crate-pill crate-pill--live">baixando</span>
                 <ArrivalTrack kind="downloading" pct={st.pct} />
-                <span class="crate-st-mono crate-st-txt--live">
-                  {Math.round(st.pct)}% · {formatSpeed(st.bps)}
+                {/* Porcentagem e velocidade com largura reservada: o número que
+                    muda a cada leitura não empurra o trilho ao lado. */}
+                <span class="crate-st-mono crate-st-txt--live crate-st-rate">
+                  <span class="crate-st-pct">{Math.round(st.pct)}%</span>
+                  {" · "}<span class="crate-st-bps">{formatSpeed(st.bps)}</span>
                   {st.eta_s != null ? ` · ${fmtEta(st.eta_s)}` : ""}
                 </span>
               </>
@@ -737,8 +742,12 @@ function CrateRow(props: {
         onClick={props.onSelect}
       >
         <div class="crate-r-main">
-          <div class="crate-r-title" id={`${props.rowId}-t`}>{props.group.display_title}</div>
-          <div class="crate-r-sub" id={`${props.rowId}-s`}>
+          <div class="crate-r-title" id={`${props.rowId}-t`} title={props.group.display_title}>{props.group.display_title}</div>
+          <div
+            class="crate-r-sub"
+            id={`${props.rowId}-s`}
+            title={`${props.group.display_artist ?? "—"}${props.group.album_hint ? ` · ${props.group.album_hint}` : ""}`}
+          >
             {props.group.display_artist ?? "—"}
             {props.group.album_hint ? ` · ${props.group.album_hint}` : ""}
           </div>
@@ -759,8 +768,8 @@ function CrateRow(props: {
         <Show
           when={!props.job}
           fallback={
-            <span class="crate-tag crate-tag--dest" title="Pasta de destino em ~/Music">
-              <span class="crate-dest__arrow">→</span>
+            <span class="crate-tag crate-tag--dest" title={`Pasta de destino em ~/Music: ${props.job?.dest_playlist ?? props.dest ?? "—"}`}>
+              <Icon name={ICONS.folder} size={11} />
               <span>{props.job?.dest_playlist ?? props.dest ?? "—"}</span>
             </span>
           }
@@ -920,8 +929,8 @@ function CrateJobRow(props: {
     <div class="crate-row-wrap">
       <div class="crate-job crate-row" data-state={kind()}>
         <div class="crate-r-main">
-          <div class="crate-r-title">{props.job.display}</div>
-          <div class="crate-r-sub">{sourceSubtitle(props.job.source)}</div>
+          <div class="crate-r-title" title={props.job.display}>{props.job.display}</div>
+          <div class="crate-r-sub" title={sourceSubtitle(props.job.source)}>{sourceSubtitle(props.job.source)}</div>
           <OriginBadge name={sourceName(props.job.source)} />
         </div>
 
@@ -935,8 +944,8 @@ function CrateJobRow(props: {
           <span class="crate-tag">{plural(props.job.alternates.length + 1, "fonte", "fontes")}</span>
         </Show>
 
-        <span class="crate-tag crate-tag--dest" title="Pasta de destino em ~/Music">
-          <span class="crate-dest__arrow">→</span>
+        <span class="crate-tag crate-tag--dest" title={`Pasta de destino em ~/Music: ${props.job.dest_playlist}`}>
+          <Icon name={ICONS.folder} size={11} />
           <span>{props.job.dest_playlist}</span>
         </span>
 
@@ -995,8 +1004,8 @@ function CrateTerminalCard(props: { job: DownloadJob }) {
       <div class="crate-terminal">
         <Icon name={ICONS.alert} size={15} />
         <div class="crate-terminal__body">
-          <div class="crate-terminal__t">Baixou, mas não achei o arquivo pra mover</div>
-          <div class="crate-terminal__p">{path()} · {props.job.display}</div>
+          <div class="crate-terminal__t">Baixou, mas não achei o arquivo para mover</div>
+          <div class="crate-terminal__p" title={`${path()} · ${props.job.display}`}>{path()} · {props.job.display}</div>
         </div>
         <button
           type="button"
@@ -1050,14 +1059,14 @@ function ScRow(props: {
     <div class="crate-row-wrap" data-sc-id={props.r.id}>
       <div class="crate-row crate-row--sc" data-state={state()} data-avail={kind()}>
         <div class="crate-r-main">
-          <div class="crate-r-title">{cleanTitle(props.r.title) || props.r.title}</div>
-          <div class="crate-r-sub">{props.r.user_name}</div>
+          <div class="crate-r-title" title={cleanTitle(props.r.title) || props.r.title}>{cleanTitle(props.r.title) || props.r.title}</div>
+          <div class="crate-r-sub" title={props.r.user_name}>{props.r.user_name}</div>
         </div>
 
         <span class="crate-avail" data-kind={kind()}>{AVAIL_LABEL[kind()]}</span>
 
         <div class="crate-r-meta">
-          {fmtInt(props.r.playback_count)} reproduções
+          {plural(props.r.playback_count, "reprodução", "reproduções")}
         </div>
 
         <div class="crate-r-meta">
@@ -1307,8 +1316,8 @@ function TidalJobRow(props: { job: TidalJob; onResend: (j: TidalJob) => void }) 
     <div class="crate-row-wrap">
       <div class="crate-tidal-row">
         <span class={`crate-pill crate-pill--${tone()}`}>{tidalStatusLabel(props.job.status)}</span>
-        <span class="crate-tag crate-tag--dest" title="Pasta de destino em ~/Music">
-          <span class="crate-dest__arrow">→</span>
+        <span class="crate-tag crate-tag--dest" title={`Pasta de destino em ~/Music: ${props.job.playlist}`}>
+          <Icon name={ICONS.folder} size={11} />
           <span>{props.job.playlist}</span>
         </span>
         <div class="crate-tidal-row__main">
@@ -1317,7 +1326,7 @@ function TidalJobRow(props: { job: TidalJob; onResend: (j: TidalJob) => void }) 
               when={isSel()}
               fallback={<CopyLinkButton url={props.job.url} label={shortTidalLink(props.job.url)} hint="Copia o link da Tidal" quiet />}
             >
-              <span class="tdl-jobtitle">
+              <span class="tdl-jobtitle" title={props.job.titulo || "Seleção"}>
                 {props.job.titulo || "Seleção"} <span class="tdl-num">{plural(props.job.n_faixas ?? 0, "faixa", "faixas")}</span>
               </span>
             </Show>
@@ -1950,7 +1959,7 @@ export default function Crate(props: { param?: string | null }) {
       <header class="view__head">
         <div>
           <h1>Crate</h1>
-          <p class="view__head-hint">Busque na rede e traga pro acervo.</p>
+          <p class="view__head-hint">Busque na rede e traga para o acervo.</p>
         </div>
         <div class="view__stats">
           <Show when={libraryCount() > 0}>
@@ -2006,7 +2015,7 @@ export default function Crate(props: { param?: string | null }) {
         </button>
       </nav>
 
-      <div id="crate-panel" role="tabpanel" aria-labelledby={crateTabId(tab())} class="view__body crate-body">
+      <div id="crate-panel" role="tabpanel" aria-labelledby={crateTabId(tab())} class="view__body crate-body" data-tab={tab()}>
         <Show when={tab() === "search"}>
           <div class="coll-toolbar crate-toolbar">
             <div class="coll-search crate-search">
@@ -2015,7 +2024,8 @@ export default function Crate(props: { param?: string | null }) {
                 ref={inputEl}
                 value={query()}
                 spellcheck={false}
-                placeholder="Buscar no Soulseek e SoundCloud, ou colar link do Bandcamp"
+                // O link do Bandcamp ainda não baixa (fase 2): o campo não o convida.
+                placeholder="Buscar no Soulseek e no SoundCloud, ou colar link do SoundCloud"
                 // Uma busca em voo por vez (spec §6.1, "campo desabilita"):
                 // somente leitura mantém o foco e o ↓ para a lista.
                 readOnly={searching()}
@@ -2072,8 +2082,16 @@ export default function Crate(props: { param?: string | null }) {
                   />
                 </svg>
               </Show>
-              <span>
-                {cooldownLeft() > 0 ? `${cooldownLeft()}s` : searching() ? "Buscando…" : "Buscar"}
+              {/* Os três rótulos ocupam a mesma célula e só um aparece: o botão
+                  fica com a largura do maior e o "fontes ok" ao lado não anda
+                  quando "Buscar" vira "Buscando…" (vale para qualquer fonte do
+                  Tweaks). Os ocultos saem da árvore de acessibilidade. */}
+              <span class="crate-btn-search__lbls">
+                <span aria-hidden={cooldownLeft() > 0 || searching() ? "true" : undefined} data-on={cooldownLeft() === 0 && !searching() ? "true" : undefined}>Buscar</span>
+                <span aria-hidden={cooldownLeft() > 0 || !searching() ? "true" : undefined} data-on={cooldownLeft() === 0 && searching() ? "true" : undefined}>Buscando…</span>
+                <span class="crate-st-mono" aria-hidden={cooldownLeft() > 0 ? undefined : "true"} data-on={cooldownLeft() > 0 ? "true" : undefined}>
+                  {cooldownLeft() > 0 ? `${cooldownLeft()} s` : ""}
+                </span>
               </span>
             </button>
 
@@ -2352,7 +2370,7 @@ export default function Crate(props: { param?: string | null }) {
 
           <Show when={inFlightJobs().length + tidalActive().length > 0}>
             <div class="crate-q-sec"><h2>Em andamento · {inFlightJobs().length + tidalActive().length}</h2></div>
-            <div class="crate-list" style={{ "padding-top": "0" }}>
+            <div class="crate-list crate-list--sec">
               <div class="crate-list-inner">
                 <For each={inFlightJobs()}>
                   {(j) => (
@@ -2377,7 +2395,7 @@ export default function Crate(props: { param?: string | null }) {
                 Limpar terminadas
               </button>
             </div>
-            <div class="crate-list" style={{ "padding-top": "0" }}>
+            <div class="crate-list crate-list--sec">
               <div class="crate-list-inner">
                 <For each={finishedJobs()}>
                   {(j) => (
@@ -2401,7 +2419,7 @@ export default function Crate(props: { param?: string | null }) {
           <Show when={tidalDone().length > 0}>
             {/* A VM guarda os últimos 30 pedidos; não há o que limpar daqui. */}
             <div class="crate-q-sec"><h2>Tidal, terminadas · {tidalDone().length}</h2></div>
-            <div class="crate-list" style={{ "padding-top": "0" }}>
+            <div class="crate-list crate-list--sec">
               <div class="crate-list-inner">
                 <For each={tidalDone()}>{(j) => <TidalJobRow job={j} onResend={(x) => void resendTidal(x)} />}</For>
               </div>
@@ -2416,7 +2434,7 @@ export default function Crate(props: { param?: string | null }) {
                 <p>O que você baixar no Soulseek, no SoundCloud ou na Tidal aparece aqui, com o progresso.</p>
                 <div class="crate-empty__acts">
                   <button type="button" class="crate-btn" onClick={() => { setTab("search"); queueMicrotask(() => inputEl?.focus()); }}>
-                    <Icon name={ICONS.search} size={12} /> Ir para Buscar
+                    Ir para Buscar
                   </button>
                   <button type="button" class="crate-btn" onClick={() => setTab("tidal")}>
                     Ir para Tidal
