@@ -15,7 +15,7 @@ import {
 import {
   LOREM_WAVES, WAVE_LIFE, WAVE_SPEED, WAVE_TAU, createLoremState, packLoremWaves, stepLoremWaves,
 } from "./lorem";
-import { SPIN_KICK, ZOOM_BASE, ZOOM_SWELL, createMandalaMotion, stepMandala } from "./mandala";
+import { MANDALA_FOLDS, MANDALA_PERIOD, SPIN_KICK, ZOOM_BASE, ZOOM_SWELL, createMandalaMotion, stepMandala } from "./mandala";
 import { createGlSignal } from "../signal";
 
 describe("Lorem: atlas asêmico", () => {
@@ -132,7 +132,24 @@ describe("Mandala: movimento", () => {
     for (let f = 0; f < 36000; f++) stepMandala(m, calm, 1 / 60);
     const z0 = m.zoom;
     stepMandala(m, loud, 1 / 60);
-    expect(m.zoom - z0).toBeCloseTo((ZOOM_BASE + ZOOM_SWELL) / 60, 9);
+    const dz = (((m.zoom - z0) % MANDALA_PERIOD) + MANDALA_PERIOD) % MANDALA_PERIOD;
+    expect(dz).toBeCloseTo((ZOOM_BASE + ZOOM_SWELL) / 60, 9);
+  });
+
+  it("zoom e giro dão a volta no período: o uniform não perde precisão com a sessão", () => {
+    const m = createMandalaMotion();
+    const loud = { ...createGlSignal(), swell: 1, pulse: 1, onset: 1 };
+    const calm = createGlSignal();
+    // 3 h de som forte com kick a cada meio segundo
+    for (let f = 0; f < 3 * 3600 * 60; f++) {
+      stepMandala(m, f % 30 < 3 ? loud : calm, 1 / 60);
+      if (f % 997 === 0) {
+        expect(m.zoom).toBeGreaterThanOrEqual(0);
+        expect(m.zoom).toBeLessThan(MANDALA_PERIOD);
+        expect(m.rot).toBeGreaterThanOrEqual(0);
+        expect(m.rot).toBeLessThan((2 * Math.PI) / MANDALA_FOLDS);
+      }
+    }
   });
 
   it("kick dá UM impulso angular que amortece; sem kick o giro para", () => {
