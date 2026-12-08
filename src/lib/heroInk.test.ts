@@ -67,7 +67,7 @@ describe("grayForY / over / parseCssAlpha", () => {
   });
 });
 
-describe("heroInk — WebGL (canvas preto, pior área 0,25)", () => {
+describe("heroInk — WebGL (canvas preto, pior área 0,22)", () => {
   for (const [name, t] of [["tema claro", LIGHT_THEME], ["tema escuro", DARK_THEME]] as const) {
     it(`${name}: todo papel passa no pior ponto já com o véu`, () => {
       const h = heroInk({ gl: true, canvas: t.canvas, theme: t.theme, accent: t.accent })!;

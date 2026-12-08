@@ -17,7 +17,7 @@
        compostas com o véu. Cada papel passa no pior ponto.
 
    Pior fundo do WebGL: as cenas pintam ink/ink2 sobre o preto com teto de
-   luminância de ÁREA 0,22 (leva de 08/12). Medimos contra 0,25 (folga).
+   luminância de ÁREA 0,22 (leva de 08/12), conferido no lab (Riso 0,19-0,20).
    Ponto e linha fina podem passar disso: não são área atrás de letra.
    No 2D o fundo é o canvas do tema com traço fino de ink (alpha baixo):
    o piso se mede contra o canvas, e o véu no tom do canvas acalma o traço.
@@ -32,14 +32,18 @@ import { walkToContrast } from "./lyricsInk";
 type Rgb = { r: number; g: number; b: number };
 
 export type HeroRole = "--np-fg-1" | "--np-fg-2" | "--np-fg-4" | "--np-fg-5" | "--np-fg-7";
-export type HeroInkVar = HeroRole | "--np-tag-fg" | "--np-tag-bg" | "--np-on-1" | "--np-veil";
+export type HeroInkVar = HeroRole | "--np-tag-fg" | "--np-tag-bg" | "--np-veil";
 type ThemeVar = "--fg-1" | "--fg-2" | "--fg-4" | "--fg-5" | "--fg-7";
 
-/** Pior luminância de área atrás do texto com o WebGL (teto 0,22 + folga). */
-export const GL_WORST_AREA_Y = 0.25;
+/** Pior luminância de área atrás do texto com o WebGL: o teto que as cenas
+    garantem (0,22). Medido no lab em 08/12: Riso 0,19-0,20, Tinta 0,14 na
+    região do herói. */
+export const GL_WORST_AREA_Y = 0.22;
 /** Alpha do véu no platô. WebGL: o mínimo que leva o tom mais apagado da
-    escala (--np-fg-5, 11-12 px) a 4,5:1 sobre o pior fundo. */
-export const HERO_VEIL_GL = 0.4;
+    escala (--np-fg-5, 11-12 px) a 4,5:1 sobre o pior fundo. A fase 1 usava
+    0,40 com a escala mais funda; no lab o véu lia como sombra na mancha.
+    Escala mais clara + teto medido = 0,28. */
+export const HERO_VEIL_GL = 0.28;
 /** 2D: véu no tom do próprio canvas, só para calar o traço atrás da letra. */
 export const HERO_VEIL_2D = 0.5;
 /** Lavagem do acento no selo (a mesma 12 % do --blue-bg adaptativo). */
@@ -58,14 +62,15 @@ export const HERO_MIN_RATIO: Readonly<Record<HeroRole | "--np-tag-fg", number>> 
 
 /** Escala clara de desenho do herói sobre o véu escuro (WebGL). Neutra: a
     moldura é acromática; a cor vem do selo (acento da capa). Degraus de L
-    HSL 0,96 / 0,89 / 0,82 / 0,78 / 0,63, que já passam no pior ponto com o
-    véu (7,2 / 6,1 / 5,1 / 4,6 / 3,0:1). */
+    HSL 0,96 / 0,91 / 0,87 / 0,84 / 0,69, que já passam no pior ponto com o
+    véu (6,0 / 5,4 / 4,9 / 4,5 / 3,0:1). A hierarquia fina fica no tamanho
+    e no peso; a cor só separa os degraus. */
 export const HERO_LIGHT_INK: Readonly<Record<HeroRole, string>> = {
   "--np-fg-1": "#f5f5f5",
-  "--np-fg-2": "#e3e3e3",
-  "--np-fg-4": "#d1d1d1",
-  "--np-fg-5": "#c7c7c7",
-  "--np-fg-7": "#a1a1a1",
+  "--np-fg-2": "#e8e8e8",
+  "--np-fg-4": "#dedede",
+  "--np-fg-5": "#d6d6d6",
+  "--np-fg-7": "#b0b0b0",
 };
 /** Escala escura de reserva (o carbono do :root), para 2D claro sem tema lido. */
 export const HERO_DARK_INK: Readonly<Record<HeroRole, string>> = {
@@ -75,7 +80,8 @@ export const HERO_DARK_INK: Readonly<Record<HeroRole, string>> = {
   "--np-fg-5": "#737373",
   "--np-fg-7": "#b0b0b0",
 };
-/** Texto sobre o botão primário claro (o mesmo do CTA do hero-tile). */
+/** Texto sobre o botão primário claro: espelho de --on-scrim-ink (o CSS
+    usa o token; aqui só para o teste medir). */
 export const HERO_ON_LIGHT = "#111111";
 
 const ROLES: readonly HeroRole[] = ["--np-fg-1", "--np-fg-2", "--np-fg-4", "--np-fg-5", "--np-fg-7"];
@@ -198,7 +204,6 @@ export function heroInk(i: HeroInkInput): HeroInk | null {
   if (i.gl) {
     tagSurface = over(accent, HERO_TAG_WASH, worst);
     vars["--np-tag-bg"] = rgba(accent, HERO_TAG_WASH);
-    vars["--np-on-1"] = HERO_ON_LIGHT;
   } else {
     const bg = i.tagBg ?? { rgb: accent, alpha: HERO_TAG_WASH };
     tagSurface = over(bg.rgb, bg.alpha, worst);

@@ -581,6 +581,10 @@ describe("NowPlaying — o título cede ao card de letra (A4)", () => {
     const title = container.querySelector(".np__title") as HTMLElement;
     expect(title.classList.contains("np__title--long")).toBe(true);
     expect(title.getAttribute("title")).toBe(long);
+    // Palavra por palavra: a que cair depois da 3ª linha some (o acento da 4ª
+    // aparecia sob a reticência). O texto continua o mesmo.
+    expect(title.querySelectorAll(".np__title-word")).toHaveLength(long.split(" ").length);
+    expect(title.textContent).toBe(long);
   });
 });
 
@@ -656,11 +660,11 @@ describe("NowPlaying — tinta e zona de leitura do herói", () => {
     h.libGetLyrics.mockResolvedValue([]);
     setPlayer({ currentTrack: track("A") });
     const { container } = render(() => <NowPlaying />);
-    const zone = container.querySelector(".np__reading") as HTMLElement;
+    const zone = container.querySelector(".np") as HTMLElement;
     expect(zone.dataset.ink).toBe("gl");
     expect(zone.style.getPropertyValue("--np-fg-1")).toBe(HERO_LIGHT_INK["--np-fg-1"]);
     expect(zone.style.getPropertyValue("--np-veil")).toBe(`rgba(0, 0, 0, ${HERO_VEIL_GL})`);
-    expect(zone.querySelector(".np__title")).not.toBeNull();
+    expect(zone.querySelector(".np__reading .np__title")).not.toBeNull();
   });
 
   it("2D com tema claro: véu na cor do canvas, escala do tema", () => {
@@ -669,7 +673,7 @@ describe("NowPlaying — tinta e zona de leitura do herói", () => {
     h.libGetLyrics.mockResolvedValue([]);
     setPlayer({ currentTrack: track("A") });
     const { container } = render(() => <NowPlaying />);
-    const zone = container.querySelector(".np__reading") as HTMLElement;
+    const zone = container.querySelector(".np") as HTMLElement;
     expect(zone.dataset.ink).toBe("2d");
     expect(zone.style.getPropertyValue("--np-fg-1")).toBe("#171717");
     expect(zone.style.getPropertyValue("--np-veil")).toBe("rgba(250, 250, 250, 0.5)");

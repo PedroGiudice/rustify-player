@@ -58,7 +58,7 @@ const INK_ORDER: readonly LyricsInkVar[] = ["--fg-5", "--fg-4", "--fg-1", "--fg-
 /** Distância mínima de contraste entre degraus da cadeia (razão). */
 const LINE_STEP = 1.2;
 
-/** Tinta do vidro (extractor-lab.css, .np__lyrics-card--floating). */
+/** Tinta do vidro: espelho do token --lyrics-smoke-rgb (extractor-lab.css). */
 export const LYRICS_TINT: Readonly<Rgb> = { r: 15, g: 17, b: 16 };
 
 export interface GlassInput {
