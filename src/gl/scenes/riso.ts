@@ -33,6 +33,7 @@ import { makeProgram, type Program } from "../glkit";
 import type { GlScene, SceneCtx, SceneDef, ScenePalette } from "../scene";
 import type { GlSignal } from "../signal";
 import { drive } from "../react";
+import { srgbToOklch, writeOklch } from "../paintPalette";
 import { ageRisoSkin, createRisoSkin, findRisoSplits, risoBalls, RISO_FLUXO, RISO_ZOOM, SKIN_STEP_S, type RisoSkin } from "./risoSkin";
 
 /* O shader é gerado desenrolado: 5 manchas em variáveis escalares, índices
@@ -49,18 +50,24 @@ const field = (v: string, p: string, esc: string) =>
 
 const FS = HEAD + FS_COMMON + `
 uniform float uShift, uKickN, uCore;
+uniform vec3 uMancha, uMiolo;  // as duas tintas, brilho fixo (risoInks)
 uniform vec3 uBall[5];     // centro (xy) e raio (z) de cada mancha, da CPU (risoSkin.ts)
 
 const float ZOOM = ${RISO_ZOOM.toFixed(4)};
 
-float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Grão por hash sem seno (Hoskins, o mesmo da Lorem). O de seno recebe
+// aqui a coordenada do pixel (dot de até ~6e5): em float de 32 bits o
+// argumento do sin sai quantizado e o grão vira hachura diagonal regular
+// (retícula), visível no print do CEO de 08/12 na mancha e no miolo.
+float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 
 void main() {
   float asp = uRes.x / uRes.y;
   vec2 q = (gl_FragCoord.xy / uRes - 0.5) * vec2(asp, 1.0) * ZOOM;
 
-  // grão de impressão: a borda "ferve" 4 vezes por segundo
-  float quadro = floor(uTime * 4.0);
+  // grão de impressão: a borda "ferve" 4 vezes por segundo (o quadro dá a
+  // volta a cada ~1 min de relógio: entrada do hash pequena, sem perda)
+  float quadro = mod(floor(uTime * 4.0), 251.0);
   float g1 = h21(gl_FragCoord.xy + quadro);
   float g2 = h21(gl_FragCoord.xy * 1.3 + 7.0 + quadro);
 
@@ -73,12 +80,41 @@ void main() {
   ${field("b", "q2", "0.7225")}
   float m2 = smoothstep(1.55, 1.65, fb + (g2 - 0.5) * 0.15 + uCore);
 
-  vec3 tinta2 = mix(uInk2, vec3(1.0), 0.5);
-  vec3 col = 1.0 - (1.0 - uCanvas) * (1.0 - uInk * m1 * (0.82 + 0.18 * g2));
-  col = 1.0 - (1.0 - col) * (1.0 - tinta2 * m2 * (0.78 + 0.22 * g1));
+  // a mancha sobre o papel preto; o miolo impresso por cima dela, opaco
+  // como a segunda passada da risografia (a sobreposição aditiva de antes
+  // somava as duas tintas e o miolo chegava ao branco)
+  vec3 col = 1.0 - (1.0 - uCanvas) * (1.0 - uMancha * m1 * (0.82 + 0.18 * g2));
+  col = mix(col, uMiolo, m2 * (0.78 + 0.22 * g1));
   col += (h21(gl_FragCoord.xy + fract(uTime) * 91.0) - 0.5) * 0.04;
   outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
+
+/** Claridade (L do OKLab) fixa de cada tinta: a capa decide só o tom e o
+    croma, como na Tinta (paintPalette.ts). Antes a mancha era o ink da capa
+    e o miolo o ink2 meio caminho do branco somado por cima: capa clara ou
+    sem cor dava um miolo quase branco (Y 0,79-0,93) e o título claro do Now
+    Playing sumia em cima (print do CEO, 08/12). Com estes degraus a área
+    mais clara fica em Y ~0,2 e a média do quadro abaixo de 0,1 (gl-bench). */
+export const RISO_L_MANCHA = 0.47;
+export const RISO_L_MIOLO = 0.59;
+/** Teto de croma das duas tintas: saturada demais vira néon atrás do texto. */
+const RISO_C_MAX = 0.15;
+/** O miolo leva o croma da segunda tinta a 60 %: a mistura com branco de
+    antes também desbotava. */
+const MIOLO_C = 0.6;
+
+/**
+ * As duas tintas da Riso em sRGB 0..1, em `out` (6): mancha no tom de
+ * `ink`, miolo no tom de `ink2` (ou no de `ink`, se `ink2` não tem cor).
+ * Não aloca além do OKLCH intermediário.
+ */
+export function risoInks(ink: ArrayLike<number>, ink2: ArrayLike<number>, out: Float32Array): void {
+  const a = srgbToOklch(ink[0], ink[1], ink[2]);
+  const b = srgbToOklch(ink2[0], ink2[1], ink2[2]);
+  writeOklch(RISO_L_MANCHA, Math.min(a.c, RISO_C_MAX), a.h, out, 0);
+  const semCor = b.c < 0.02;
+  writeOklch(RISO_L_MIOLO, Math.min((semCor ? a.c : b.c) * MIOLO_C, RISO_C_MAX), semCor ? a.h : b.h, out, 3);
+}
 
 export interface RisoReaction {
   /** Escala das manchas (1 = repouso). */
@@ -125,6 +161,7 @@ class Riso implements GlScene {
   private kick: KickCount = { n: 0, armed: true };
   private readonly skin: RisoSkin = createRisoSkin();
   private readonly balls = new Float32Array(15);
+  private readonly inks = new Float32Array(6);
   private skinAcc = 0;
 
   constructor(private readonly ctx: SceneCtx) {
@@ -150,6 +187,10 @@ class Riso implements GlScene {
     this.prog.use();
     this.prog.common(sig, pal, w, h);
     gl.uniform3fv(this.prog.loc("uBall"), this.balls);
+    risoInks(pal.ink, pal.ink2, this.inks);
+    const k = this.inks;
+    gl.uniform3f(this.prog.loc("uMancha"), k[0], k[1], k[2]);
+    gl.uniform3f(this.prog.loc("uMiolo"), k[3], k[4], k[5]);
     this.prog.f("uShift", r.shift);
     this.prog.f("uKickN", this.kick.n);
     this.prog.f("uCore", r.core);

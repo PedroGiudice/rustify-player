@@ -50,8 +50,9 @@ const inGamut = (out: Float32Array, o: number) =>
   out[o] >= -1e-5 && out[o] <= 1 + 1e-5 && out[o + 1] >= -1e-5 && out[o + 1] <= 1 + 1e-5 && out[o + 2] >= -1e-5 && out[o + 2] <= 1 + 1e-5;
 
 /** Escreve em out[o..o+2] o sRGB 0..1 de OKLCH(L, C, h), reduzindo o
-    croma (busca binária) até caber no sRGB. L e h se preservam. */
-function writeOklch(L: number, C: number, h: number, out: Float32Array, o: number): void {
+    croma (busca binária) até caber no sRGB. L e h se preservam. A Riso
+    usa o mesmo (gl/scenes/riso.ts, risoInks). */
+export function writeOklch(L: number, C: number, h: number, out: Float32Array, o: number): void {
   oklchToLinInto(L, C, h, out, o);
   if (!inGamut(out, o)) {
     let lo = 0, hi = C;
