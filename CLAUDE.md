@@ -996,7 +996,7 @@ calibração e números: `docs/contexto/15102026-qualidade-soundcloud.md`.
 Em 26/10/2026 o CEO mesclou "Rap & Trap Brasileiro" (189 faixas) em "Rap & Hip-Hop" pelo
 mover do app via ponte (lotes de 10, auditoria `move_audit.py` 189/189): a separação por
 gênero segue só como dado (CMR-300, `docs/contexto/14102026-rap-br-*`), não como playlist.
-O S24 fica com os ids antigos dessas 189 até reexportar o manifest.
+O manifest do S24 foi reexportado em 18/12/2026 e já traz os caminhos e ids atuais.
 
 Playlist = pasta de 1º nível em `~/Music` e o id da faixa é o hash do caminho
 (`path_to_id`): um `mv` cru vira Remove + Create no watcher e o ponto novo nasce
@@ -1009,8 +1009,8 @@ da faixa, botão no cabeçalho de Álbum e Artista).
   pasta do álbum perde o ` [tidal]` (`plan_unmark_tidal`; uma playlist por chamada, faixa de
   outra = falha; sem marca = "já estava lá"). Usado uma vez para as 351 faixas da Tidal;
   fica para alguma pasta marcada que apareça. Auditoria: `move_audit.py verify --dest :sem-tidal`.
-  O S24 (manifest de 11/09, sem USB desde então) segue com os ids antigos dessas 351 até
-  reexportar o manifest: plays e likes que ele sincronizar nelas ficam no id apagado.
+  O S24 ficou no manifest de 11/09 (anterior à Tidal) até 18/12/2026, quando foi reexportado
+  já com os ids novos dessas 351.
 - Backend: `lib_move_tracks(track_ids, dest_playlist)` + `lib_list_playlists`
   (pastas no disco, sem `.`/`_`). Pasta que já existe vai como está; só pasta
   nova passa pelo `sanitize_component` (o frontend mostra o nome final antes),
@@ -1250,6 +1250,13 @@ ssh cmr-auto@100.102.249.9 'adb shell appops set dev.cmr.rustifyplayer MANAGE_EX
   **Assinatura = debug keystore da VM** (`~/.android/debug.keystore`, backup
   em `cmr-auto:~/backups/rustify-debug.keystore`): trocar o keystore quebra o
   update por cima e obriga reinstalar via adb.
+  **O check do boot só mostra um toast** ("Atualização X disponível: veja em
+  Ajustes"); nada fica na tela depois. Caso real: o S24 ficou na 0.2.81 de
+  08/10 a 18/12/2026 com a 0.2.104 publicada desde 01/11. O mecanismo em si
+  funciona (18/12: `updater_check` + `updater_install` por CDP, 45 MB em
+  ~5 s, diálogo do Play Protect e depois o do sistema, dados preservados).
+  Só sai APK quando alguém roda o `release_android.sh`: entre a 0.2.81 e a
+  0.2.104 nenhum foi publicado.
 - Testes JVM do plugin Kotlin (JUnit4, `android/src/test/java/`):
   `cd src-tauri/gen/android && ./gradlew :tauri-plugin-rustify-audio:testDebugUnitTest`
   (precisa dos arquivos autogerados do Tauri — existem apos o 1o android build).
@@ -1293,12 +1300,31 @@ ssh cmr-auto@100.102.249.9 'adb shell appops set dev.cmr.rustifyplayer MANAGE_EX
   UI em Settings > Appearance. O feed de FFT (SpectrumTap + mock)
   vive no SHELL (`MobileApp.tsx`), NAO no motor — trocar de motor nao
   pode derrubar o listener. three entra por `lazy()` tambem aqui.
-- **Leva de 31/10 no S24** (APK ainda não publicado): fora do Now Playing o
+- **Leva de 31/10 no S24** (APK 0.2.104, publicado em 01/11 e instalado no
+  S24 em 18/12/2026): fora do Now Playing o
   fundo WebGL desfoca NA GPU (modo `ambient`, como o desktop; sem filter CSS
   de tela cheia); "reduzir movimento" próprio em `src/mobile/motion.ts`
   (`reducedMotion`, `calmBgKnobs`); folha de ações sem desfoque (`--s-sheet`);
   alvo de toque `--tap-min` 44 px; Curtir à direita do título no Now Playing
   (B34); o shell grava `lang="pt-BR"` no boot (o `index.html` segue `en`). O
   manifest passa a levar `quality_class`/`quality_cutoff_hz` (B15) e
-  `radio_never_at`/`radio_off_stations` (B9): reexportar o manifest depois do
-  .deb e do APK.
+  `radio_never_at`/`radio_off_stations` (B9); o manifest com esses campos foi
+  ao S24 em 18/12/2026.
+- **Sincronização do S24 de 18/12/2026** (a anterior era de 11/09): 2.214
+  faixas, 895 capas, 15 pastas no aparelho, 0 órfãos; encode de 457 faixas
+  novas em ~17 min, push de 3,3 GB em 89 s, 30 cópias antigas removidas
+  (faixas do funk que mudaram de pasta). Sequência que funcionou, nesta ordem:
+  encode na cmr-auto (`nice -n 19 ionice -c3 ~/.local/bin/uv run --with
+  mutagen python3 ~/phone_sync_encode.py`; o python3 de lá não tem mutagen),
+  `export_manifest.py --deploy` na VM, `~/phone_push_retry.sh` (só existe na
+  cmr-auto, não está no repo), `phone_purge_device.py` (lista) e `--apply`,
+  reabrir o app. O Qdrant da cmr-auto respondia com o app desktop FECHADO:
+  o sidecar ficou órfão do processo de 13/12 (o `Drop` de `qdrant_process.rs`
+  não rodou naquela saída; causa não investigada, e o Linear recusou o
+  registro por limite do plano gratuito). Pendências do dia:
+  o Tailscale do S24 estava desligado havia 89 dias, então o sync de escutas
+  não roda desde setembro (282 eventos no journal, de 19/09 a 27/10); a
+  cmr-auto estava com 97% de disco (7,3 GB livres, 16 GB são o staging).
+  O `smoke_mobile.py` toca faixas de verdade e grava escutas no journal:
+  para só provar que uma faixa nova toca, `playFolderFrom` + `get_state` +
+  `pause` pelo `cdp_eval.py` basta.

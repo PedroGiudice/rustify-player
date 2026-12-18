@@ -77,7 +77,8 @@ def main():
 
     out["version"] = c.eval(f"{INV}('app_version')")
     out["tabbar"] = c.eval("[...document.querySelectorAll('.tabbar .tab span')].map(e => e.textContent)")
-    ok("CMR-213 tabbar", out["tabbar"] == ["Home", "Search", "Library", "Queue"])
+    # Rótulos em PT-BR desde a 0.2.104 (leva de 31/10; o valor gravado em BEAT_LABELS não mudou).
+    ok("CMR-213 tabbar", out["tabbar"] == ["Início", "Buscar", "Biblioteca", "Fila"])
 
     # pasta com >= 8 faixas
     folder = c.eval(f"{INV}('lib_list_folders').then(fs => (fs.find(f => f.track_count >= 8) || fs[0]).name)")
@@ -109,7 +110,7 @@ def main():
                               "multiset_igual": before["ids"] == after["ids"], "meta_igual": before["byId"] == after["byId"],
                               "pos": (pos0, pos1), "toast": c.eval("document.querySelector('.toast')?.textContent")}
     ok("CMR-218 shuffle do restante", before["cur"] == after["cur"] and before["ids"] == after["ids"] and before["byId"] == after["byId"] and pos1 >= pos0)
-    out["np.ctrls"] = c.eval("(() => { location.hash = '#/np'; return new Promise(r => setTimeout(() => r({ctrls: document.querySelectorAll('.np .ctrls button').length, heart: !!document.querySelector('.nphead [aria-label=\"Curtir\"]'), shuffle: !!document.querySelector('.np .ctrls [aria-label=\"Embaralhar o restante\"]'), repeatHeader: !!document.querySelector('.nphead [aria-label*=\"epet\"]')}), 600)); })()")
+    out["np.ctrls"] = c.eval("(() => { location.hash = '#/np'; return new Promise(r => setTimeout(() => r({ctrls: document.querySelectorAll('.np .ctrls button').length, heart: !!document.querySelector('.np__titlerow [aria-label=\"Curtir\"]'), shuffle: !!document.querySelector('.np .ctrls [aria-label=\"Embaralhar o restante\"]'), repeatHeader: !!document.querySelector('.nphead [aria-label*=\"epet\"]')}), 600)); })()")
     ok("CMR-218/220 layout NP", out["np.ctrls"] and out["np.ctrls"]["ctrls"] == 5 and out["np.ctrls"]["heart"] and out["np.ctrls"]["shuffle"] and not out["np.ctrls"]["repeatHeader"])
 
     # like -> journal
