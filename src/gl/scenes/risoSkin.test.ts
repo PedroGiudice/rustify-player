@@ -22,7 +22,7 @@ import { decodeFixture, type FftFixture } from "../fftReplay";
 import { createGlSignal, stepGlSignal, type GlCfg } from "../signal";
 import { risoReaction } from "./riso";
 import {
-  ageRisoSkin, createRisoSkin, findRisoSplits, labelPieces, risoBalls, risoField, skinCeiling, skinOfAge,
+  ageRisoSkin, createRisoSkin, findRisoSplits, labelPieces, risoBalls, risoExtentX, risoExtentY, risoField, skinCeiling, skinOfAge,
   RISO_FLUXO, RISO_N, RISO_ZOOM, SKIN_ATTACK, SKIN_HOLD, SKIN_LIFE, SKIN_STEP_S,
 } from "./risoSkin";
 
@@ -262,4 +262,90 @@ describe("Riso: pele no sinal real (fft-real-2609, ajustes do CEO de 30/10)", ()
     expect(after.still.splitsPerMin).toBe(before.still.splitsPerMin);
     expect(after.still.quickRefuse).toBe(0);
   }, T);
+});
+
+/* Proporção em tela em pé (pedido do CEO, 18/12/2026). A cena media tudo
+   pela ALTURA: no desktop (deitado) a maior mancha tem 54 % do lado menor;
+   no S24 (411x891) a mesma conta dava 117 % da largura, e o fundo virava
+   uma mancha só cobrindo a tela (captura do aparelho). A unidade passa a
+   ser o lado MENOR: em pé, a composição é a de paisagem deitada. */
+const S24 = 411 / 891;
+const DESKTOP = 1857 / 1048;
+
+describe("Riso: proporção deitada e em pé", () => {
+  /** Fração da tela com tinta em repouso, média de 60 instantes do passeio,
+      numa grade própria de células quadradas (48 no lado menor). */
+  const cobertura = (asp: number) => {
+    const b = new Float32Array(15);
+    const ex = risoExtentX(asp) * RISO_ZOOM, ey = risoExtentY(asp) * RISO_ZOOM;
+    const nx = Math.round(48 * risoExtentX(asp)), ny = Math.round(48 * risoExtentY(asp));
+    let tinta = 0;
+    for (let k = 0; k < 60; k++) {
+      risoBalls(k * 1.7, asp, 1, b);
+      for (let j = 0; j < ny; j++)
+        for (let i = 0; i < nx; i++)
+          if (risoField(b, ((i + 0.5) / nx - 0.5) * ex, ((j + 0.5) / ny - 0.5) * ey) > 1) tinta++;
+    }
+    return tinta / (60 * nx * ny);
+  };
+
+  it("em pé a tinta cobre a tela na medida do desktop, não a tela inteira", () => {
+    // Desktop calibrado: cerca de metade da tela. No S24, antes de 18/12, a
+    // mesma medida dava 0,94 (uma mancha só); o gl-bench contou 99 % dos
+    // pixels acesos a 411x891.
+    const d = cobertura(DESKTOP);
+    expect(d).toBeGreaterThan(0.4);
+    expect(d).toBeLessThan(0.65);
+    const s = cobertura(S24);
+    expect(s).toBeGreaterThan(0.3);
+    expect(s).toBeLessThan(0.6);
+  });
+
+  /** Até onde os centros chegam, como fração da meia tela em cada eixo. */
+  const alcance = (asp: number) => {
+    const b = new Float32Array(15);
+    let mx = 0, my = 0;
+    for (let t = 0; t < 400; t += 0.05) {
+      risoBalls(t, asp, 1, b);
+      for (let i = 0; i < RISO_N; i++) {
+        mx = Math.max(mx, Math.abs(b[3 * i]));
+        my = Math.max(my, Math.abs(b[3 * i + 1]));
+      }
+    }
+    return { x: mx / (risoExtentX(asp) / 2), y: my / (risoExtentY(asp) / 2) };
+  };
+
+  it("as manchas passeiam 80 % da meia tela no lado comprido e 52 % no curto", () => {
+    const d = alcance(DESKTOP);
+    expect(d.x).toBeCloseTo(0.8, 2);
+    expect(d.y).toBeCloseTo(0.52, 2);
+    const s = alcance(S24);
+    expect(s.x).toBeCloseTo(0.52, 2);
+    expect(s.y).toBeCloseTo(0.8, 2);
+  });
+
+  it("em pé, a grade acha os mesmos pedaços da paisagem deitada", () => {
+    const deitada = 1 / S24;
+    const pd = new Int32Array(RISO_N), pe = new Int32Array(RISO_N);
+    let comMaisDeUm = 0;
+    for (const t of [0.4, 1.3, 2.7, 5.1, 9.9, 14.2, 23.0, 31.7, 47.5, 60.2]) {
+      const bd = risoBalls(t, deitada, 1, new Float32Array(15));
+      // as mesmas manchas com x e y trocados, postas à mão
+      const be = new Float32Array(15);
+      for (let i = 0; i < RISO_N; i++) be.set([bd[3 * i + 1], bd[3 * i], bd[3 * i + 2]], 3 * i);
+      // e é isso que a cena calcula em pé: a paisagem transposta, exata
+      expect([...risoBalls(t, S24, 1, new Float32Array(15))], `t=${t}: manchas em pé`).toEqual([...be]);
+      const nd = labelPieces(createRisoSkin(), bd, deitada, pd);
+      const ne = labelPieces(createRisoSkin(), be, S24, pe);
+      expect(ne, `t=${t}: número de pedaços`).toBe(nd);
+      for (let i = 0; i < RISO_N; i++) {
+        expect(pe[i], `t=${t}: mancha ${i} com tinta no centro`).toBeGreaterThan(0);
+        for (let j = i + 1; j < RISO_N; j++)
+          expect(pe[i] === pe[j], `t=${t}: manchas ${i} e ${j} juntas`).toBe(pd[i] === pd[j]);
+      }
+      if (nd > 1) comMaisDeUm++;
+    }
+    // senão o teste passaria com tudo fundido num pedaço só
+    expect(comMaisDeUm).toBeGreaterThanOrEqual(3);
+  });
 });

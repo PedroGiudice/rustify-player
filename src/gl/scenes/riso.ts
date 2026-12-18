@@ -62,8 +62,12 @@ const float ZOOM = ${RISO_ZOOM.toFixed(4)};
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 
 void main() {
-  float asp = uRes.x / uRes.y;
-  vec2 q = (gl_FragCoord.xy / uRes - 0.5) * vec2(asp, 1.0) * ZOOM;
+  // A unidade é o lado MENOR da tela (risoExtentX/Y em risoSkin.ts): deitada
+  // dá (asp, 1), como sempre; em pé dá (1, 1/asp), e as manchas param de
+  // medir mais que a largura do S24. Com ramo e o 1.0 escrito: a divisão
+  // uRes.y / uRes.y não é garantida exata em toda GPU (pode sair y * 1/y).
+  vec2 ext = uRes.x >= uRes.y ? vec2(uRes.x / uRes.y, 1.0) : vec2(1.0, uRes.y / uRes.x);
+  vec2 q = (gl_FragCoord.xy / uRes - 0.5) * ext * ZOOM;
 
   // grão de impressão: a borda "ferve" 4 vezes por segundo (o quadro dá a
   // volta a cada ~1 min de relógio: entrada do hash pequena, sem perda)

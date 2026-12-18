@@ -47,23 +47,41 @@ export const SKIN_HOLD = 6;
 /** ...e solto até aqui (s). Real, não virtual: o que recola é o grave. */
 export const SKIN_LIFE = 12;
 /** Grade da CPU que acha os pedaços: células no lado MAIOR da tela (o
-    outro segue o aspecto, paisagem ou retrato). ~0,03 da altura por célula
-    em paisagem: pega pescoço de 2 % da tela. */
+    outro segue o aspecto, paisagem ou retrato). ~0,03 do lado menor por
+    célula: pega pescoço de 2 % da tela. */
 export const GRID_W = 64;
 /** A cena acha os pedaços a ~20 quadros/s (0,15 ms em média no JSC), não
     a cada quadro: o grave muda a escala devagar. O teto anda todo quadro. */
 export const SKIN_STEP_S = 0.05;
 
 /**
+ * Tamanho da tela nas coordenadas da cena. A unidade é o lado MENOR:
+ * deitada (asp >= 1) a tela mede asp x 1; em pé, 1 x 1/asp. Até 18/12/2026
+ * a unidade era sempre a altura, e no S24 (411x891) a maior mancha saía
+ * com 117 % da largura: o fundo virava uma mancha só. O shader repete a
+ * conta (`ext` em riso.ts); nenhum teste liga os dois, a conferência é
+ * pela imagem (gl-bench com `w=411&h=891`).
+ */
+export const risoExtentX = (asp: number): number => (asp >= 1 ? asp : 1);
+export const risoExtentY = (asp: number): number => (asp >= 1 ? 1 : 1 / asp);
+
+/**
  * Centros e raios das 5 manchas (x, y, r) em `out` (15 floats), nas
- * coordenadas do shader: y em -0,5..0,5, x em -asp/2..asp/2. `esc` é a
- * escala de cada mancha (vetor de 5) ou uma só para todas.
+ * coordenadas do shader: centro da tela em 0, meia tela = risoExtent/2.
+ * `esc` é a escala de cada mancha (vetor de 5) ou uma só para todas.
  */
 export function risoBalls(t: number, asp: number, esc: number | ArrayLike<number>, out: Float32Array): Float32Array {
+  // Em pé, a composição é a de paisagem deitada: o passeio largo (0,4 do
+  // lado comprido) vai para o eixo comprido, que é o y. Deitada, a conta é
+  // a de sempre, na mesma ordem (o desktop não muda nem no último bit).
+  const deitada = asp >= 1;
+  const comprido = deitada ? asp : 1 / asp;
   for (let i = 0; i < RISO_N; i++) {
     const e = typeof esc === "number" ? esc : esc[i];
-    out[3 * i] = Math.sin(t * (0.31 + 0.07 * i) + i * 2.1) * 0.4 * asp;
-    out[3 * i + 1] = Math.cos(t * (0.23 + 0.05 * i) + i * 1.3) * 0.26;
+    const largo = Math.sin(t * (0.31 + 0.07 * i) + i * 2.1) * 0.4 * comprido;
+    const curto = Math.cos(t * (0.23 + 0.05 * i) + i * 1.3) * 0.26;
+    out[3 * i] = deitada ? largo : curto;
+    out[3 * i + 1] = deitada ? curto : largo;
     out[3 * i + 2] = (0.17 + 0.05 * (i % 3)) * e;
   }
   return out;
@@ -177,10 +195,13 @@ export function labelPieces(st: RisoSkin, balls: Float32Array, asp: number, out:
   const gw = asp >= 1 ? GRID_W : Math.max(1, Math.round(GRID_W * asp));
   const gh = asp >= 1 ? Math.max(1, Math.round(GRID_W / asp)) : GRID_W;
   const n = gw * gh;
+  // Multiplica na ordem de sempre (fração, lado, zoom): deitada, ex = asp e
+  // ey = 1, e cada célula cai no mesmo ponto de antes até o último bit.
+  const ex = risoExtentX(asp), ey = risoExtentY(asp);
   const { ink, lab, stack } = st;
   for (let j = 0; j < gh; j++)
     for (let i = 0; i < gw; i++)
-      ink[j * gw + i] = risoField(balls, ((i + 0.5) / gw - 0.5) * asp * RISO_ZOOM, ((j + 0.5) / gh - 0.5) * RISO_ZOOM) > 1 ? 1 : 0;
+      ink[j * gw + i] = risoField(balls, ((i + 0.5) / gw - 0.5) * ex * RISO_ZOOM, ((j + 0.5) / gh - 0.5) * ey * RISO_ZOOM) > 1 ? 1 : 0;
   lab.fill(0, 0, n);
   let pieces = 0;
   for (let c0 = 0; c0 < n; c0++) {
@@ -204,8 +225,8 @@ export function labelPieces(st: RisoSkin, balls: Float32Array, asp: number, out:
     }
   }
   for (let b = 0; b < RISO_N; b++) {
-    const ci = Math.min(gw - 1, Math.max(0, Math.floor((balls[3 * b] / (asp * RISO_ZOOM) + 0.5) * gw)));
-    const cj = Math.min(gh - 1, Math.max(0, Math.floor((balls[3 * b + 1] / RISO_ZOOM + 0.5) * gh)));
+    const ci = Math.min(gw - 1, Math.max(0, Math.floor((balls[3 * b] / (ex * RISO_ZOOM) + 0.5) * gw)));
+    const cj = Math.min(gh - 1, Math.max(0, Math.floor((balls[3 * b + 1] / (ey * RISO_ZOOM) + 0.5) * gh)));
     out[b] = lab[cj * gw + ci];
   }
   return pieces;

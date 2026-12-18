@@ -437,6 +437,13 @@ Riso 2,9 ms, Nebula reduzida 4,4 ms, Tinta 8,4 ms).
   58,3 %; parado igual à cena sem pele. Brilho fixo: mancha L 0,47, miolo L 0,59 (OKLab,
   `RISO_L_*` em `riso.ts`); grão por hash sem seno. Custo novo ainda NÃO medido na cmr-auto
   (esperado ~3,3-3,5 ms; medir no gl-bench). Câmera 2% mais longe (`RISO_ZOOM`).
+  **Proporção em tela em pé (18/12, 0.2.106)**: a unidade da cena é o lado MENOR da tela
+  (`risoExtentX/Y`; no shader, `ext`), e em pé a composição é a de paisagem transposta. Antes
+  tudo era medido pela altura: no S24 (411x891) a maior mancha tinha 117 % da largura e a
+  tinta cobria 94 % da tela (uma mancha só); agora 43 %, contra 53 % no desktop, que não mudou
+  (imagem idêntica pixel a pixel no gl-bench a 1857x1048). Conferir em pé:
+  `gl-bench ... --query 'w=411&h=891&scenes=riso&shots'`. As outras cenas não foram mexidas;
+  Tinta e Mandala também medem pela altura e ficam mais "de perto" no celular.
 - `src/gl/meta.ts` NAO importa codigo de GL (nomes das cenas +
   `glStatus`); e o que store e Tweaks consomem. O componente pesado
   (`components/GlBackground.tsx`) entra por `lazy()` no App e quem roda
