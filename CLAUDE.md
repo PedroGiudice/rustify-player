@@ -1332,8 +1332,9 @@ ssh cmr-auto@100.102.249.9 'adb shell appops set dev.cmr.rustifyplayer MANAGE_EX
   o Tailscale do S24 estava desligado havia 89 dias, então o sync de escutas
   não roda desde setembro (282 eventos no journal, de 19/09 a 27/10); a
   cmr-auto estava com 97% de disco (7,3 GB livres, 16 GB são o staging).
-  No mesmo dia saiu a 0.2.105 (.deb e APK); o S24 a recebeu por
-  `adb install -r` com a tela bloqueada (o atualizador do app e o CDP
+  No mesmo dia saíram a 0.2.105 (leva de 08/12) e a 0.2.106 (proporção da
+  Riso em pé), .deb e APK; o S24 recebeu as duas por `adb install -r` com
+  a tela bloqueada (o atualizador do app, o CDP e o `screencap` da cena
   precisam do aparelho desbloqueado; o `adb install` não), e o boot foi
   conferido pelo log (`manifest=2214`), não pela tela.
   O `smoke_mobile.py` toca faixas de verdade e grava escutas no journal:
