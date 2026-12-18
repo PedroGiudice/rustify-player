@@ -188,7 +188,7 @@ Avaliação completa de 26/10/2026 (17 comandos em modo proposta, consolidada em
   selo na barra do player.
 - Escala de fonte ganhou `--fs-feature` 28 / `--fs-lead` 18 / `--fs-subhead` 15 (DESIGN.md).
 
-### Leva Impeccable de 31/10 (varredura 2): A e B no código, sem .deb ainda
+### Leva Impeccable de 31/10 (varredura 2): A e B, publicada na 0.2.104 (01/11)
 
 Relatório, lista A/B e o que ficou de fora: `docs/contexto/31102026-impeccable-varredura-2.md`
 (seção "Estado em 31/10"). As regras transversais estão em "Regras duras de IPC e de tela";
@@ -241,7 +241,7 @@ motor e Crate nas rules por área. Tokens e componentes novos: `DESIGN.md`.
 - **Régua**: a cobertura ganhou "Perfil do seek" (`wave_profile_v` = 1).
 - A27 de 26/10 (tokens de espaçamento) entrou aqui como A48 (`--space-*`).
 
-### Leva de acabamento de 08/12 (no código, sem .deb ainda)
+### Leva de acabamento de 08/12 (publicada na 0.2.105, .deb e APK, em 18/12)
 
 O que mudou por tela: `docs/contexto/08122026-impeccable-leva-acabamento.md`; sistema visual no
 `DESIGN.md`. Regras e armadilhas que ficam:
@@ -1325,6 +1325,10 @@ ssh cmr-auto@100.102.249.9 'adb shell appops set dev.cmr.rustifyplayer MANAGE_EX
   o Tailscale do S24 estava desligado havia 89 dias, então o sync de escutas
   não roda desde setembro (282 eventos no journal, de 19/09 a 27/10); a
   cmr-auto estava com 97% de disco (7,3 GB livres, 16 GB são o staging).
+  No mesmo dia saiu a 0.2.105 (.deb e APK); o S24 a recebeu por
+  `adb install -r` com a tela bloqueada (o atualizador do app e o CDP
+  precisam do aparelho desbloqueado; o `adb install` não), e o boot foi
+  conferido pelo log (`manifest=2214`), não pela tela.
   O `smoke_mobile.py` toca faixas de verdade e grava escutas no journal:
   para só provar que uma faixa nova toca, `playFolderFrom` + `get_state` +
   `pause` pelo `cdp_eval.py` basta.
