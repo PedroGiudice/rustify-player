@@ -232,10 +232,27 @@ pub fn to_flac(tools: &Tools, src: &Path, dst: &Path) -> Result<(), TranscodeErr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
     fn have_ffmpeg() -> bool { ffmpeg_available(&Tools::default()) }
+
+    /// Grava um script executável por um processo FILHO, nunca por este.
+    /// Os testes rodam em threads: se este processo abre o arquivo para
+    /// escrita e outra thread dá fork nesse instante (qualquer `Command`),
+    /// o filho dela herda o fd de escrita até o próprio exec, e executar o
+    /// script nessa janela devolve ETXTBSY ("Text file busy"). Com
+    /// `std::fs::write` o `probe_travado_volta_timeout` falhava em 5 de 12
+    /// rodadas do módulo (18/12/2026). Escrito pelo `sh`, o fd de escrita
+    /// nunca existe no processo de teste.
+    fn script(p: &Path, texto: &str) {
+        let st = Command::new("sh")
+            .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
+            .arg(p)
+            .arg(texto)
+            .status()
+            .unwrap();
+        assert!(st.success(), "não gravou o script {}", p.display());
+    }
 
     fn synth(dir: &Path, name: &str, dur: u32, extra: &[&str]) -> PathBuf {
         let out = dir.join(name);
@@ -254,8 +271,7 @@ mod tests {
     /// ffmpeg falso: script com o corpo dado; `$last` é o arquivo de saída.
     fn fake_ffmpeg(dir: &Path, corpo: &str) -> Tools {
         let p = dir.join("ffmpeg-falso");
-        std::fs::write(&p, format!("#!/bin/sh\nfor a; do last=$a; done\n{corpo}\n")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script(&p, &format!("#!/bin/sh\nfor a; do last=$a; done\n{corpo}\n"));
         Tools { ffmpeg: p, ..Tools::default() }
     }
 
@@ -413,8 +429,7 @@ mod tests {
     fn probe_travado_volta_timeout() {
         let tmp = tempfile::tempdir().unwrap();
         let p = tmp.path().join("ffprobe-falso");
-        std::fs::write(&p, "#!/bin/sh\nexec sleep 60\n").unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script(&p, "#!/bin/sh\nexec sleep 60\n");
         let t = Tools { ffprobe: p, probe_timeout: Duration::from_millis(300), ..Tools::default() };
         let err = probe_media(&t, &tmp.path().join("x.wav")).unwrap_err();
         assert!(matches!(err, TranscodeError::Timeout(_)), "{err}");
