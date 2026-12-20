@@ -79,6 +79,21 @@ struct FftPayload {
 /// desligar o feed dos demais.
 struct SpectrumActive(Arc<AtomicUsize>);
 
+/// Tira um assinante do contador, parando em 0: unsubscribe desbalanceado
+/// nunca dá a volta para usize::MAX (o que deixaria o emitter preso ligado).
+/// Laço de compare-exchange escrito à mão: o Rust 1.100 marca `fetch_update`
+/// como deprecado e o substituto, `try_update`, não existe no 1.78 que o
+/// workspace declara como mínimo.
+fn release_subscriber(count: &AtomicUsize) {
+    let mut cur = count.load(Ordering::Relaxed);
+    while cur > 0 {
+        match count.compare_exchange_weak(cur, cur - 1, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => break,
+            Err(now) => cur = now,
+        }
+    }
+}
+
 /// Snapshot of engine state, updated by the event-listener thread.
 /// Read by the `get_state` command so the frontend can hydrate views
 /// without waiting for the next event push.
@@ -1605,13 +1620,8 @@ fn spectrum_subscribe(active: State<SpectrumActive>) {
 
 #[tauri::command]
 fn spectrum_unsubscribe(active: State<SpectrumActive>) {
-    // Refcount: -1 assinante, saturado em 0 (unsubscribe desbalanceado nunca
-    // faz o contador dar underflow para usize::MAX e manter o emitter preso).
-    let _ = active
-        .0
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-            Some(n.saturating_sub(1))
-        });
+    // Refcount: -1 assinante, saturado em 0. Ver `release_subscriber`.
+    release_subscriber(&active.0);
 }
 
 
@@ -5528,6 +5538,20 @@ fn maybe_seed_default_station(lib: &Library) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ── Assinantes do espectro: o contador nunca passa de 0 para baixo ─────
+
+    #[test]
+    fn assinante_do_espectro_sai_sem_passar_de_zero() {
+        let n = AtomicUsize::new(2);
+        release_subscriber(&n);
+        assert_eq!(n.load(Ordering::Relaxed), 1);
+        release_subscriber(&n);
+        assert_eq!(n.load(Ordering::Relaxed), 0);
+        // Unsubscribe a mais (componente desmontado duas vezes): fica em 0.
+        release_subscriber(&n);
+        assert_eq!(n.load(Ordering::Relaxed), 0);
+    }
 
     // ── A50: erro de tema em PT, com a linha e onde corrigir ───────────────
 
