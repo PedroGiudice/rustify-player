@@ -99,6 +99,54 @@ pub(crate) fn resolve_token(
     Some(t)
 }
 
+/// Espaçamento das tentativas de POST quando o receptor não responde.
+///
+/// Medido no S24 em 20/12/2026: com o Tailscale do aparelho desligado (estava
+/// assim havia 89 dias) o worker tentava o POST a cada ciclo, para sempre:
+/// ~48 tentativas por hora, cada uma com 3 ou 4 SYNs ao longo de 15 s e zero
+/// resposta. No Wi-Fi isso é barato; no 4G/5G cada tentativa acorda o rádio.
+/// Aqui só o POST se espaça (1, 2, 4, 8 e daí 15 min). O ciclo de 60 s segue
+/// drenando o journal e alimentando o anel de recentes: rede fora não pode
+/// custar a memória do tender.
+///
+/// Custo aceito: quando o caminho volta (Tailscale religado, desktop aberto),
+/// o primeiro lote sai em até 15 min, não em até 1.
+#[derive(Debug, Default)]
+pub(crate) struct PostBackoff {
+    failures: u32,
+    /// Unix em segundos; 0 = sem espera.
+    next_at: i64,
+}
+
+impl PostBackoff {
+    const BASE_SECS: i64 = 60;
+    const MAX_SECS: i64 = 15 * 60;
+
+    /// Já dá para tentar o POST?
+    pub(crate) fn due(&self, now_secs: i64) -> bool {
+        now_secs >= self.next_at
+    }
+
+    /// Espera em vigor depois da última falha (0 = nenhuma).
+    pub(crate) fn wait_secs(&self) -> i64 {
+        if self.failures == 0 {
+            return 0;
+        }
+        // 60 s << 4 já passa do teto; o min no expoente evita o overflow.
+        (Self::BASE_SECS << (self.failures - 1).min(4)).min(Self::MAX_SECS)
+    }
+
+    pub(crate) fn failed(&mut self, now_secs: i64) {
+        self.failures = self.failures.saturating_add(1);
+        self.next_at = now_secs + self.wait_secs();
+    }
+
+    pub(crate) fn succeeded(&mut self) {
+        self.failures = 0;
+        self.next_at = 0;
+    }
+}
+
 #[cfg(target_os = "android")]
 pub(crate) mod worker {
     use super::*;
@@ -140,11 +188,22 @@ pub(crate) mod worker {
                 );
                 tracing::info!(%device_id, %url, com_token = token.is_some(),
                     "mobile-sync: worker ativo");
+                let mut backoff = super::PostBackoff::default();
                 loop {
                     std::thread::sleep(INTERVAL);
-                    if let Err(e) = sync_once(&app, &device_id, &app_version, &url, token.as_deref())
-                    {
-                        tracing::debug!(e, "mobile-sync: ciclo falhou (re-tenta)");
+                    if let Err(e) = sync_once(
+                        &app,
+                        &device_id,
+                        &app_version,
+                        &url,
+                        token.as_deref(),
+                        &mut backoff,
+                    ) {
+                        tracing::debug!(
+                            e,
+                            proxima_em_s = backoff.wait_secs(),
+                            "mobile-sync: ciclo falhou (re-tenta)"
+                        );
                     }
                 }
             })
@@ -157,6 +216,7 @@ pub(crate) mod worker {
         app_version: &str,
         url: &str,
         token: Option<&str>,
+        backoff: &mut super::PostBackoff,
     ) -> Result<(), String> {
         use tauri::Manager;
         let audio = app.rustify_audio();
@@ -188,6 +248,16 @@ pub(crate) mod worker {
             }));
         }
 
+        // O anel acima já foi alimentado. Daqui para baixo é rede: se o
+        // receptor vem falhando, este ciclo não tenta (ver `PostBackoff`).
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        if !backoff.due(now_secs) {
+            return Ok(());
+        }
+
         let mut batch = Vec::with_capacity(events.len());
         for ev in &events {
             match build_synced_payload(ev, device_id, app_version) {
@@ -203,11 +273,20 @@ pub(crate) mod worker {
         if let Some(t) = token {
             req = req.set("Authorization", &format!("Bearer {t}"));
         }
-        let resp: serde_json::Value = req
+        let posted: Result<serde_json::Value, String> = req
             .send_json(json!({ "events": batch }))
-            .map_err(|e| format!("post: {e}"))?
-            .into_json()
-            .map_err(|e| format!("resp: {e}"))?;
+            .map_err(|e| format!("post: {e}"))
+            .and_then(|r| r.into_json().map_err(|e| format!("resp: {e}")));
+        let resp = match posted {
+            Ok(v) => {
+                backoff.succeeded();
+                v
+            }
+            Err(e) => {
+                backoff.failed(now_secs);
+                return Err(e);
+            }
+        };
         let accepted = resp["accepted"].as_u64().unwrap_or(0);
         // O journal tem DOIS leitores e um só apaga. O tender lê os mesmos
         // eventos para reagir a skip; compactar à frente do cursor dele faria
@@ -375,6 +454,62 @@ mod tests {
         // Arquivo vazio/whitespace também não vale como token.
         std::fs::write(sdcard.path().join("sync-token"), "\n").unwrap();
         assert_eq!(resolve_token(data.path(), sdcard.path()), None);
+    }
+
+    /// Bateria (20/12/2026): com o Tailscale do S24 desligado o POST falhava
+    /// a cada 60 s, para sempre (rede acordada 1x por minuto por nada). As
+    /// tentativas se espaçam; o ciclo de 60 s segue drenando o journal.
+    #[test]
+    fn post_novo_e_devido_na_hora() {
+        let b = PostBackoff::default();
+        assert!(b.due(0));
+        assert!(b.due(1_786_600_000));
+    }
+
+    #[test]
+    fn falhas_seguidas_dobram_a_espera_ate_o_teto() {
+        let mut b = PostBackoff::default();
+        let mut now = 1_000_i64;
+        // 1 min, 2, 4, 8 e daí 15 min (teto) para sempre.
+        for esperado in [60_i64, 120, 240, 480, 900, 900, 900] {
+            b.failed(now);
+            assert_eq!(b.wait_secs(), esperado);
+            assert!(!b.due(now + esperado - 1), "cedo demais com espera de {esperado}s");
+            assert!(b.due(now + esperado), "na hora com espera de {esperado}s");
+            now += esperado;
+        }
+    }
+
+    #[test]
+    fn a_primeira_falha_nao_pula_o_ciclo_seguinte() {
+        // O worker roda de 60 em 60 s: uma falha isolada (desktop reiniciando)
+        // é re-tentada já no próximo ciclo, como antes.
+        let mut b = PostBackoff::default();
+        b.failed(5_000);
+        assert!(b.due(5_000 + 60));
+    }
+
+    #[test]
+    fn sucesso_zera_a_espera() {
+        let mut b = PostBackoff::default();
+        for i in 0..6 {
+            b.failed(1_000 + i * 1_000);
+        }
+        assert_eq!(b.wait_secs(), 900);
+        b.succeeded();
+        assert_eq!(b.wait_secs(), 0);
+        assert!(b.due(7_000));
+        b.failed(7_000);
+        assert_eq!(b.wait_secs(), 60, "depois de um sucesso a contagem recomeça");
+    }
+
+    #[test]
+    fn muitas_falhas_nao_estouram() {
+        let mut b = PostBackoff::default();
+        for i in 0..10_000_i64 {
+            b.failed(i);
+        }
+        assert_eq!(b.wait_secs(), 900);
     }
 
     #[test]

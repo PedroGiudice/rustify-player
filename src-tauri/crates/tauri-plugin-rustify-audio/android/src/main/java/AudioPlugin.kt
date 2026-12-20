@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.net.Uri
 import android.os.Build
 import android.webkit.WebView
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -31,7 +32,6 @@ import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONObject
 
 private const val ALIAS_POST_NOTIFICATIONS = "postNotifications"
-private const val EVENT_FFT = "fft"
 
 @InvokeArg
 class QueueItemArg {
@@ -150,6 +150,11 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity), PlaybackBu
     private val pending = ArrayDeque<PendingOp>()
 
     override fun load(webView: WebView) {
+        // O plugin e registrado depois do primeiro resume (a partir da thread
+        // Rust), entao a porta nasce do lifecycle REAL, nao de um aviso que ja
+        // passou. Sem como saber: aberta.
+        UiGate.visible = (activity as? LifecycleOwner)?.lifecycle?.currentState
+            ?.isAtLeast(Lifecycle.State.STARTED) ?: true
         PlaybackBus.sink = this
         SpectrumBus.sink = this
         UpdaterBus.sink = this
@@ -179,8 +184,23 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity), PlaybackBu
     override fun isResumed(): Boolean =
         (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
 
+    /**
+     * A interface saiu de vista (tela apagada, outro app na frente): fecha a
+     * [UiGate]. O aviso e do PROCESSO (ProcessLifecycleOwner, no TauriActivity
+     * gerado) e chega ~700 ms depois que a Activity some.
+     */
+    override fun onStop() {
+        UiGate.visible = false
+    }
+
+    /** Voltando do stop: abre a porta antes do WebView acordar e re-sincronizar. */
+    override fun onRestart(activity: AppCompatActivity) {
+        UiGate.visible = true
+    }
+
     /** Confirmação que chegou com o app invisível: dispara agora, visível. */
     override fun onResume() {
+        UiGate.visible = true
         val confirm = PendingConfirm.intent ?: return
         PendingConfirm.intent = null
         UpdateInstallReceiver.launchConfirm(activity, confirm)
@@ -559,12 +579,17 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity), PlaybackBu
     // ---------------------------------------------------------------- eventos
 
     override fun onPlaybackEvent(event: String, snapshot: PlaybackSnapshot) {
+        // Posição com a tela fora de vista não sai: o store re-sincroniza por
+        // get_state quando a página volta a ficar visível.
+        if (!UiGate.shouldDeliver(event, UiGate.visible)) return
         if (!hasListener(event)) return
         trigger(event, snapshotToJs(snapshot))
     }
 
     /** Bandas do SpectrumTap (~25Hz, thread própria) → evento `fft`. */
     override fun onFft(low: Float, mid: Float, high: Float) {
+        // O tap já para sozinho sem tela; isto cobre o quadro que estava a caminho.
+        if (!UiGate.shouldDeliver(EVENT_FFT, UiGate.visible)) return
         if (!hasListener(EVENT_FFT)) return
         val payload = JSObject()
         payload.put("low", low)

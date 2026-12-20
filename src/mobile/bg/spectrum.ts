@@ -18,6 +18,7 @@ import { createSignal } from "solid-js";
 import { SHAPES, type ShapeFn } from "./shapes";
 import { RENDERERS } from "./renderers";
 import * as BP from "./beatPll";
+import { frames } from "../frameClock";
 import { calmBgKnobs, reducedMotion } from "../motion";
 
 const SHAPE_KEY = "rustify-shape-mobile";
@@ -110,7 +111,7 @@ export function readFft(): { low: number; mid: number; high: number; at: number 
 }
 
 /** Bombeia o gerador sintético, quando ativo. O mock vive num setInterval
-    de 120ms mas só produz quando alguém chama isto por frame (o rAF do
+    de 120ms mas só produz quando alguém chama isto por frame (o quadro do
     motor ativo) — sem isso o fundo congelaria antes do primeiro quadro
     real do SpectrumTap. */
 export function pumpMockFft(): void {
@@ -182,8 +183,10 @@ export function mountSpectrum(canvas: HTMLCanvasElement): () => void {
       : (u, v, t) => fn(u, 0.5 + (v - 0.5) * (ch / cw), t);
   };
 
+  // O quadro vem do relógio do celular (frameClock.ts), não do rAF cru: na
+  // tela de 120 Hz do S24 um quadro por vsync custava ~1,7 núcleo.
   function frame() {
-    raf = requestAnimationFrame(frame);
+    raf = frames.request(frame);
     if (document.hidden || !canvas.isConnected) return;
     if (fftTick) fftTick();
     cfgCheckTick++;
@@ -258,9 +261,9 @@ export function mountSpectrum(canvas: HTMLCanvasElement): () => void {
       amp, breath, inkRgb, smoothedEnv, inkBoost,
     );
   }
-  raf = requestAnimationFrame(frame);
+  raf = frames.request(frame);
   return () => {
-    cancelAnimationFrame(raf);
+    frames.cancel(raf);
     ro.disconnect();
   };
 }

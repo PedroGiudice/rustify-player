@@ -49,7 +49,40 @@ vi.mock("../store", () => ({
   playTrackFrom: nav.playTrackFrom,
 }));
 
-import { Dock } from "./Dock";
+/* O medidor anda no relógio de quadros do celular (frameClock.ts): aqui
+   ele é uma fila à mão, e `runFrames` faz o papel da tela. */
+const clock = vi.hoisted(() => ({
+  queue: new Map<number, (t: number) => void>(),
+  lastId: 0,
+  now: 0,
+}));
+
+vi.mock("../frameClock", () => ({
+  frames: {
+    request: (cb: (t: number) => void) => {
+      clock.queue.set(++clock.lastId, cb);
+      return clock.lastId;
+    },
+    cancel: (id: number) => {
+      clock.queue.delete(id);
+    },
+  },
+}));
+
+/** Entrega até `n` quadros de `stepMs`; para antes se ninguém pedir o próximo. */
+function runFrames(n: number, stepMs = 1000 / 60): number {
+  let ran = 0;
+  for (let i = 0; i < n && clock.queue.size > 0; i++) {
+    clock.now += stepMs;
+    const run = [...clock.queue.values()];
+    clock.queue.clear();
+    for (const cb of run) cb(clock.now);
+    ran++;
+  }
+  return ran;
+}
+
+import { Dock, stepVu } from "./Dock";
 import { pushFft } from "../bg/spectrum";
 
 function mountView(scrollTop: number) {
@@ -66,6 +99,7 @@ afterEach(() => {
   nav.base = { path: "/library", param: null };
   nav.playing = null;
   nav.isPlaying = false;
+  clock.queue.clear();
   vi.clearAllMocks();
 });
 
@@ -131,18 +165,22 @@ describe("VU do mini (A56)", () => {
   const playing = { id: "1", title: "Faixa", artist_name: "Fulano", album_cover_path: null };
   const bars = (r: ReturnType<typeof render>) =>
     [...r.container.querySelectorAll<HTMLElement>(".vu i")].map((i) => i.style.transform);
+  const heights = (r: ReturnType<typeof render>) =>
+    bars(r).map((v) => parseFloat(/scaleY\(([\d.]+)\)/.exec(v)![1]));
 
   it("tocando, as barras seguem o FFT (grave alto, agudo baixo)", () => {
     nav.playing = playing;
     nav.isPlaying = true;
     const r = render(() => <Dock />);
     pushFft(0.9, 0.3, 0.05);
+    runFrames(60);
     const t = bars(r);
     expect(t).toHaveLength(4);
-    const sy = t.map((v) => parseFloat(/scaleY\(([\d.]+)\)/.exec(v)![1]));
+    const sy = heights(r);
     expect(sy[0]).toBeGreaterThan(sy[3]);
     // o mesmo quadro duas vezes dá a mesma altura: medição, não sorteio
     pushFft(0.9, 0.3, 0.05);
+    runFrames(60);
     expect(bars(r)).toEqual(t);
   });
 
@@ -150,9 +188,97 @@ describe("VU do mini (A56)", () => {
     nav.playing = playing;
     nav.isPlaying = false;
     const r = render(() => <Dock />);
+    runFrames(60);
     const rest = bars(r);
     pushFft(0.9, 0.9, 0.9);
+    runFrames(60);
     expect(bars(r)).toEqual(rest);
+  });
+
+  /* Bateria (20/12/2026): o medidor escrevia o estilo a cada quadro de FFT
+     (25/s) com uma transição CSS de 120 ms. A transição nunca terminava e o
+     compositor redesenhava a tela a 120 Hz: ~175 mA só por quatro barras de
+     2 px. Agora o FFT só guarda o alvo; quem desenha é o quadro do relógio. */
+  it("o FFT não escreve estilo fora do quadro: as barras andam no relógio do celular", () => {
+    nav.playing = playing;
+    nav.isPlaying = true;
+    const r = render(() => <Dock />);
+    runFrames(60);
+    const antes = bars(r);
+    pushFft(0.9, 0.3, 0.05);
+    expect(bars(r)).toEqual(antes);
+    runFrames(1);
+    expect(bars(r)).not.toEqual(antes);
+  });
+
+  it("a barra sobe aos poucos, sem depender de transição CSS", () => {
+    nav.playing = playing;
+    nav.isPlaying = true;
+    const r = render(() => <Dock />);
+    runFrames(60);
+    const repouso = heights(r)[0];
+    pushFft(1, 1, 1);
+    runFrames(1);
+    const umQuadro = heights(r)[0];
+    runFrames(60);
+    const final = heights(r)[0];
+    expect(umQuadro).toBeGreaterThan(repouso);
+    expect(umQuadro).toBeLessThan(final);
+    expect(final).toBe(1);
+  });
+
+  it("barra parada não pede quadro: pausado e em repouso, a fila fica vazia", () => {
+    nav.playing = playing;
+    nav.isPlaying = false;
+    render(() => <Dock />);
+    runFrames(120);
+    expect(clock.queue.size).toBe(0);
+  });
+
+  it("tocando com o nível parado, o medidor chega ao alvo e também para de pedir quadro", () => {
+    nav.playing = playing;
+    nav.isPlaying = true;
+    render(() => <Dock />);
+    pushFft(0.5, 0.5, 0.5);
+    const ran = runFrames(600);
+    expect(ran).toBeLessThan(60); // chega em menos de 1 s
+    expect(clock.queue.size).toBe(0);
+  });
+});
+
+describe("stepVu: um passo das barras em direção ao alvo", () => {
+  it("anda uma fração do caminho por quadro e avisa que ainda falta", () => {
+    const cur = [0.2];
+    const moving = stepVu(cur, [1], 1000 / 60, false);
+    expect(moving).toBe(true);
+    expect(cur[0]).toBeGreaterThan(0.2);
+    expect(cur[0]).toBeLessThan(1);
+  });
+
+  it("em 120 ms cobre quase todo o caminho (o papel da transição antiga)", () => {
+    const cur = [0];
+    for (let t = 0; t < 120; t += 1000 / 60) stepVu(cur, [1], 1000 / 60, false);
+    expect(cur[0]).toBeGreaterThan(0.9);
+  });
+
+  it("o mesmo tempo em passos de 30 ou de 60 quadros por segundo chega ao mesmo lugar", () => {
+    const a = [0];
+    const b = [0];
+    for (let i = 0; i < 6; i++) stepVu(a, [1], 1000 / 60, false);
+    for (let i = 0; i < 3; i++) stepVu(b, [1], 1000 / 30, false);
+    expect(a[0]).toBeCloseTo(b[0], 6);
+  });
+
+  it("com reduzir movimento, salta direto para o alvo", () => {
+    const cur = [0.2, 0.9];
+    expect(stepVu(cur, [1, 0.3], 16, true)).toBe(false);
+    expect(cur).toEqual([1, 0.3]);
+  });
+
+  it("no alvo, não se mexe e diz que parou", () => {
+    const cur = [0.5];
+    expect(stepVu(cur, [0.5], 16, false)).toBe(false);
+    expect(cur[0]).toBe(0.5);
   });
 });
 

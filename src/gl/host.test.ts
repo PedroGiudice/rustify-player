@@ -175,6 +175,48 @@ describe("startGlHost: modo do fundo", () => {
   });
 });
 
+/* ---------- quem agenda o quadro (bateria do S24, 20/12/2026) ---------- */
+
+describe("startGlHost: quem agenda o quadro", () => {
+  it("com `raf` próprio (o relógio de quadros do celular), só desenha quando ele chama", () => {
+    const fake = makeFakeGl();
+    const { canvas } = makeFakeCanvas(fake.gl);
+    const queue: Array<() => void> = [];
+    const cancelled: number[] = [];
+    let drawn = 0;
+    let lastId = 0;
+    const stop = startGlHost({
+      canvas,
+      tag: "[teste]",
+      scene: () => "dust",
+      palette: () => PAL,
+      cfg: () => DEFAULT_GL_CFG,
+      bands: () => {
+        drawn++;
+        return { low: 0.5, mid: 0.5, high: 0.5, fresh: true };
+      },
+      raf: (cb) => {
+        queue.push(() => cb(performance.now()));
+        return ++lastId;
+      },
+      caf: (id) => cancelled.push(id),
+    });
+    // O rAF do navegador avançaria dezenas de quadros neste segundo.
+    vi.advanceTimersByTime(1000);
+    expect(drawn).toBe(0);
+    queue.shift()!();
+    expect(drawn).toBe(1);
+    queue.shift()!();
+    expect(drawn).toBe(2);
+    // Um quadro pendente por vez: o laço não acumula pedidos.
+    expect(queue).toHaveLength(1);
+    // Desmontar cancela o pedido pendente (o terceiro), nada mais.
+    stop();
+    expect(cancelled).toEqual([lastId]);
+    expect(lastId).toBe(3);
+  });
+});
+
 describe("inkMorphTau: o tau do morph de cor segue --bg-ink-morph", () => {
   it("valor anunciado pelo ciclo da paleta vale; ausente ou absurdo cai no padrão", () => {
     expect(inkMorphTau(3.5)).toBe(3.5); // ciclo da paleta (lib/adaptiveInk.ts)

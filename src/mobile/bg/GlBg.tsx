@@ -23,12 +23,17 @@
    DPR: o 2D usa até 1.5; aqui fica em 1. Fragment shader de tela
    cheia num painel 1440p custa caro e a diferença visual em
    campo de partículas/névoa não paga o orçamento de bateria.
+
+     quadro ← frameClock.ts: a tela do S24 é de 120 Hz e um quadro por
+              vsync custava ~1,7 núcleo (medido em 20/12/2026); o laço
+              pede quadro ao relógio do celular, com teto de 60.
    ============================================================ */
 
 import { onCleanup, onMount } from "solid-js";
 import { startGlHost } from "../../gl/host";
 import { MOBILE_VARS, readGlPalette, type PaletteVars } from "../../gl/palette";
 import { calmGlCfg, type BeatMode, type GlCfg } from "../../gl/signal";
+import { frames } from "../frameClock";
 import { isNpOpen } from "../nav";
 import { reducedMotion } from "../motion";
 import { bgScene } from "./engine";
@@ -95,6 +100,8 @@ export function GlBg() {
         return bands;
       },
       beforeFrame: pumpMockFft,
+      raf: frames.request,
+      caf: frames.cancel,
     });
 
     onCleanup(() => {

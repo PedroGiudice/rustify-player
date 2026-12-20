@@ -72,20 +72,29 @@ export interface GlHostOptions {
       movimento da interface, não da cena, e não depende dos knobs do
       fundo (bgCalm exige os knobs no padrão). Ausente = calm(). */
   reduced?: () => boolean;
+  /** Quem agenda o próximo quadro. Ausente = requestAnimationFrame (um
+      quadro por vsync, o desktop a 60 Hz). O celular passa o relógio de
+      quadros dele (mobile/frameClock.ts): a tela do S24 é de 120 Hz e um
+      quadro por vsync custava ~1,7 núcleo de CPU. */
+  raf?: (cb: FrameRequestCallback) => number;
+  /** Par do `raf`. Ausente = cancelAnimationFrame. */
+  caf?: (id: number) => void;
 }
 
 /** Sobe o motor no canvas. Devolve a função de desmonte. */
 export function startGlHost(o: GlHostOptions): () => void {
   let engine: GlEngine | null = null;
-  let raf = 0;
+  let frameId = 0;
   let ro: ResizeObserver | null = null;
   let stopped = false;
   let renderer = "";
+  const raf = o.raf ?? ((cb: FrameRequestCallback) => requestAnimationFrame(cb));
+  const caf = o.caf ?? ((id: number) => cancelAnimationFrame(id));
 
   const fail = (msg: string, e?: unknown) => {
     if (stopped) return;
     stopped = true;
-    cancelAnimationFrame(raf);
+    caf(frameId);
     setGlActiveScene(null);
     setGlStatus({ ok: false, renderer, error: msg, fps: 0 });
     console.error(`${o.tag} fundo WebGL caiu para o 2D:`, e ?? msg);
@@ -146,7 +155,7 @@ export function startGlHost(o: GlHostOptions): () => void {
 
   function frame() {
     if (stopped) return;
-    raf = requestAnimationFrame(frame);
+    frameId = raf(frame);
     if (document.hidden || !o.canvas.isConnected) return;
     o.beforeFrame?.();
 
@@ -201,11 +210,11 @@ export function startGlHost(o: GlHostOptions): () => void {
       );
     }
   }
-  raf = requestAnimationFrame(frame);
+  frameId = raf(frame);
 
   function teardown() {
     stopped = true;
-    cancelAnimationFrame(raf);
+    caf(frameId);
     ro?.disconnect();
     setGlActiveScene(null);
     eng.dispose();

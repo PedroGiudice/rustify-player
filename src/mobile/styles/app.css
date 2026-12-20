@@ -407,15 +407,17 @@
   height: 14px;
   margin-left: 2px;
 }
-/* Barras de altura fixa, encolhidas por transform (A56): o Dock escreve
-   scaleY a cada quadro de FFT; height animado refazia layout. */
+/* Barras de altura fixa, encolhidas por transform (A56); height animado
+   refazia layout. SEM transition de propósito: o Dock escreve o scaleY já
+   suavizado, no quadro do relógio do celular (frameClock.ts). Com uma
+   transição reescrita 25 vezes por segundo o compositor redesenhava a tela
+   a 120 Hz por causa destas quatro barras (S24, 20/12/2026: ~175 mA). */
 .vu i {
   width: 2px;
   height: 100%;
   background: var(--accent);
   border-radius: var(--r-pill);
   transform-origin: 50% 100%;
-  transition: transform 0.12s linear;
 }
 /* now playing */
 .np {
@@ -1371,13 +1373,13 @@
 /* Reduzir movimento (A16, paridade com o desktop): nada desliza nem
    quica; folhas e toasts aparecem sem deslocamento. O fundo animado
    acalma pelo sinal (motion.ts: calmGlCfg no WebGL, calmBgKnobs no 2D),
-   não por CSS; o VU para de interpolar e a rolagem da aba sai seca. */
+   não por CSS; o VU para de interpolar (Dock.tsx, stepVu) e a rolagem da
+   aba sai seca. */
 @media (prefers-reduced-motion: reduce) {
   .screen { animation: none; }
   .np,
   .np .lrail,
-  .np[data-lyr] .cover,
-  .vu i { transition: none; }
+  .np[data-lyr] .cover { transition: none; }
   /* Calma = só opacidade: a folha aparece sem subir, o toast e a troca de
      faixa sem deslocamento. */
   .sheet .panel,
