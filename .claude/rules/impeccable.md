@@ -40,6 +40,27 @@ imagem que não carregou, IPC sem resposta no mock) é para ler, não para ignor
 Depois do release, a conferência no app REAL continua sendo a ponte, com as regras de
 autorização abaixo intactas: o lab não substitui a medição de fps nem a tela do CEO.
 
+### Celular (S24): o ui-lab-mobile, com a fonte do sistema em 1 e em 1,5
+
+A interface do celular (`src/mobile/`) tem laboratório próprio, no Chromium da VM (o WebView
+do Android é Chromium). O S24 do CEO roda com a fonte do sistema em 1,5 e o WebView aplica
+isso a todo texto, sem mexer em largura nem altura; o lab fotografa cada tela nas duas
+escalas e lista o que apareceu na maior (corte, vazamento, sobreposição, rolagem lateral,
+reticências novas, alvo de toque que encolheu). Sem autorização: não toca no aparelho.
+
+```bash
+node scripts/ui-lab-mobile/capture.mjs --build --shots home      # 1 e 1,5 lado a lado
+node scripts/ui-lab-mobile/capture.mjs --shots all               # 28 cenas, ~5 min
+node scripts/ui-lab-mobile/compare.mjs <antes> <depois> --fs 1   # o conserto mexeu na fonte 1?
+node scripts/ui-lab-mobile/coverage.mjs                          # o mock responde a todo comando?
+```
+
+Saída em `.impeccable/captures/mobile/`: ler o `relatorio.md`, depois abrir os `par--*.png`.
+Mudou tela do celular: rodar nas duas escalas ANTES do APK, com `--state vazio,erro,carregando`
+e `--track long` nas telas tocadas. Opções, cenas e o que o lab não garante igual ao aparelho
+(unidades `em`, altura útil da tela, fundo animado): `scripts/ui-lab-mobile/README.md`. A tela
+do S24 segue sendo a prova final, depois do APK instalado.
+
 ## Depois do release: app da cmr-auto pela ponte
 
 O caminho padrão do Impeccable para app desktop (`detect --cdp`) não existe aqui: Tauri

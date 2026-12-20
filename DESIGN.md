@@ -659,8 +659,9 @@ lista; grade de capa só onde a capa decide (Álbuns, Playlists).
 `--safe-b`): cabeçalho `8px 20px 14px`, seções com 20 px laterais e 22 px entre
 blocos, grade de álbuns em duas colunas (gap 12), carrossel de atalhos com
 `scroll-snap` (cards de 210 de largura e altura MÍNIMA de 112, que crescem com
-o texto), tabbar de 56 px (`--tabbar-h`) e mini player
-de 56 px (`--mini-h`). No Now Playing, capa de 214 px centrada, controles com
+o texto), tabbar e mini player com altura MÍNIMA (no dock, 52 e 60 px; os
+tokens `--tabbar-h` e `--mini-h`, 56 px, são a reserva usada para posicionar o
+aviso flutuante). No Now Playing, capa de 214 px centrada, controles com
 alvos de 44 px e botão de play de 60 px, gap `clamp(8px, 5vw, 26px)`; a largura
 útil do S24 é 316 px. Todo alvo de toque tem `--tap-min` 44 px (onde a linha
 não cresce, o alvo cresce por margem negativa ou `::after`); a folha de ações
@@ -677,7 +678,36 @@ na tela, sem mexer em largura, altura nem padding. Contêiner que guarda texto
 usa altura MÍNIMA, nunca fixa, e título pode quebrar linha. Caso real: o
 cartão de atalho travado em 112 px cortava a contagem ("2.214 faixas") quando
 "Tudo em aleatório" passou a ocupar duas linhas. Conferir tela do S24 com o
-texto em 1 e em 1,5 (no Chromium da VM, multiplicando os `--fs-*`).
+texto em 1 e em 1,5 no laboratório do celular, que fotografa as duas escalas
+no Chromium da VM e lista o que mudou (`node scripts/ui-lab-mobile/capture.mjs
+--build --shots <cenas>`; `scripts/ui-lab-mobile/README.md`).
+
+O que a varredura de 20/12/2026 fixou (cada item com teste em
+`src/mobile/styles/styles.test.ts`, bloco "texto maior que o desenhado"):
+
+- **Reticências só onde o texto inteiro está a um toque** (título e artista da
+  linha de faixa, cartão de álbum, mini player, "Continuar <título>").
+  Informação que não aparece em outro lugar QUEBRA linha: a qualidade no Now
+  Playing, o nome e as etiquetas do cartão de Stations, o identificador em
+  Ajustes > Sobre, a mensagem de erro. Texto que pode trazer caminho ou
+  endereço leva `overflow-wrap: anywhere`.
+- **Link dentro de linha com reticências corta dentro de si.** Botão é bloco
+  indivisível: com as reticências no pai, o link do álbum do Now Playing virava
+  "…" inteiro. O `.npmeta` é flex e cada `.npmeta__link` tem as próprias.
+- **Linha que não cabe cede, não corta.** No Now Playing, o selo de origem fica
+  na linha dele e artista · álbum descem inteiros. Em Ajustes, o botão ao lado
+  do texto desce para a linha de baixo quando o texto ficaria com menos de
+  7 `lh` de largura (na fonte 1, 136 px: nenhuma linha desce; em 1,5, 203 px:
+  descem todos os botões menos o "Buscar").
+- **Medida que acompanha o texto do aparelho usa `lh`** (a altura de linha
+  real). `em` e `rem` ignoram o zoom de texto do WebView e px não cresce: não
+  servem para decidir quebra nem para alinhar com a linha. `ch` só vale em
+  texto mono: no Inter 400 e 500 a face latin-ext (sem dígitos) fica por cima
+  e o navegador troca o "0" por meio tamanho de fonte (medido: 10ch = 80 px,
+  dez zeros = 101 px).
+- **Largura travada de bloco com texto cresce com o texto**: as ações do vazio
+  têm 260 px na fonte 1 e teto de 13 `lh` (376 px em 1,5), até a largura da
+  tela.
 
 **Ritmo**: o espaço de tela é dos tokens `--space-*`; o modo compacto troca
 os sete (24/16/12/32/20/12/12) e as regras que os usam encolhem juntas,
@@ -908,7 +938,7 @@ aparece no hover ou no foco de teclado.
   (`lib/tabKeys.ts`); contagem em mono 11.
 - **Titlebar:** 32 px, paper, 12 px de texto, semáforo de três pontos à
   esquerda.
-- **Tabbar (S24):** 56 px, `--s-low`, borda superior; aba 11 px
+- **Tabbar (S24):** altura mínima de 52 px, `--s-low`, borda superior; aba 11 px
   (`--fs-label`) com ícone de 21 px, inativa `--t3` (o `--t4` fica no ícone),
   ativa `--accent`.
 
@@ -946,8 +976,8 @@ do DSP (328), < 1100 o volume vai a 72 px (272).
   VU em carbono 3, pico retido em carbono 1; no clip o trilho tinge de
   `--rose-ring` e a marca engrossa para 3 px.
 
-O S24 tem o mini player de 56 px (capa 38 px, 12.5/500) e o Now Playing em
-folha deslizante.
+O S24 tem o mini player com altura mínima de 60 px (capa 38 px, 12.5/500) e o
+Now Playing em folha deslizante.
 
 ### Gaveta da fila e menu da faixa
 A linha editável (`.qedit`) tem gutters de 24 px nos dois lados, onde ficam a

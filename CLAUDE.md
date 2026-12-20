@@ -163,6 +163,9 @@ Sistema visual documentado em `DESIGN.md` (tokens, papéis, regras nomeadas, com
 varredura 2, sem captura nova; em 08/12 pela leva de acabamento): tela nova e crítica partem dele.
 Conferência visual ANTES do release = `python3 scripts/ui-lab/capture.py --build --shots <cenas>`
 (WebKitGTK da VM, mock do `__TAURI__`, fixtures; sem autorização; `scripts/ui-lab/README.md`).
+Telas do CELULAR = `node scripts/ui-lab-mobile/capture.mjs --build --shots <cenas>` (Chromium da VM,
+cada tela com a fonte do sistema em 1 e em 1,5, que é como o S24 do CEO roda; sem autorização;
+`scripts/ui-lab-mobile/README.md`).
 DEPOIS do release = app real da cmr-auto pela ponte (`scripts/impeccable/app_eval.sh
 capture|detect`), com autorização do CEO. Procedimento e pontos cegos em `.claude/rules/impeccable.md`.
 
@@ -1321,6 +1324,12 @@ ssh cmr-auto@100.102.249.9 'adb shell appops set dev.cmr.rustifyplayer MANAGE_EX
   Android 15+). Nao remover.
 - UI mobile Solid em `src/mobile/` (dynamic import; desktop intocado),
   montada por deteccao de user agent no `main.tsx`.
+- **O texto do S24 sai 1,5x maior que o CSS** (fonte do sistema do CEO em 1,5;
+  o WebView aplica a todo texto, sem mexer em largura/altura/padding). Tela do
+  celular se confere nas duas escalas no `scripts/ui-lab-mobile` antes do APK;
+  regras (altura mínima, quebra em vez de corte, `lh` e nunca `em` para
+  acompanhar a fonte) no `DESIGN.md`, parágrafo "O texto do S24 sai maior que
+  os tokens", travadas em `src/mobile/styles/styles.test.ts`.
 - **Fundo: mesmos dois motores do desktop (v0.2.79)**. `src/gl/*` e
   COMPARTILHADO (cenas, sinal, paleta); o que muda por lado e so a
   origem do sinal e os tokens de cor (`MOBILE_VARS`: `--s-base` /
