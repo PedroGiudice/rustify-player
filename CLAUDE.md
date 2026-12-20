@@ -398,7 +398,7 @@ juntos, entao segue existindo UM rAF e UM contexto GL. `2d` = o
 SpectrumCanvas de sempre (18 shapes x 5 renderers, intocado); `webgl` =
 `src/gl/engine.ts` (sem three) com as cenas de `src/gl/scenes/<chave>.ts`
 (`bgScene`): Poeira, Relevo, Orbitas, Nebula, Tinta (`paint`), Riso, Lorem,
-Mandala (v0.2.95, 18/10) e Lava (20/12).
+Mandala (v0.2.95, 18/10) e Lava (v0.2.108, 20/12).
 Contrato de cena em `src/gl/scene.ts`; cena nova entra em DOIS registros,
 `gl/meta.ts` (SCENE_META: rotulo e dica do Tweaks) e `gl/registry.ts`
 (nao compila se faltar um). Custo por cena no WebKitGTK real:
@@ -470,9 +470,10 @@ Riso 2,9 ms, Nebula reduzida 4,4 ms, Tinta 8,4 ms).
   (imagem idêntica pixel a pixel no gl-bench a 1857x1048). Conferir em pé:
   `gl-bench ... --query 'w=411&h=891&scenes=riso&shots'`. As outras cenas não foram mexidas;
   Tinta e Mandala também medem pela altura e ficam mais "de perto" no celular.
-- **Lava (20/12/2026, pedido do CEO a partir de um vídeo de lava lamp)**: cena NOVA ao lado
-  da Riso, que não mudou ("depois de testar e aprovar a gente substitui ou não": trocar é
-  decisão dele, no app). Cera em tela inteira sobre preto, duas camadas que encostam sem
+- **Lava (publicada na 0.2.108 em 20/12/2026, `.deb` e APK; pedido do CEO a partir de um
+  vídeo de lava lamp)**: cena NOVA ao lado da Riso, que não mudou ("depois de testar e aprovar
+  a gente substitui ou não": trocar é decisão dele, no app; veredito sobre ritmo, forma e cera
+  fosca ainda não dado). Cera em tela inteira sobre preto, duas camadas que encostam sem
   fundir, ciclo haste > pescoço > cabeça solta como função fechada do relógio da cena
   (`scenes/lavaModel.ts`, CPU, com regulador de cobertura por coluna). Dois passes
   (`scenes/lava.ts`): campo das elipses num buffer a 1/4 (RGBA16F, reserva RGBA8), refeito a
@@ -1364,7 +1365,10 @@ ssh cmr-auto@100.102.249.9 'adb shell appops set dev.cmr.rustifyplayer MANAGE_EX
   celular se confere nas duas escalas no `scripts/ui-lab-mobile` antes do APK;
   regras (altura mínima, quebra em vez de corte, `lh` e nunca `em` para
   acompanhar a fonte) no `DESIGN.md`, parágrafo "O texto do S24 sai maior que
-  os tokens", travadas em `src/mobile/styles/styles.test.ts`.
+  os tokens", travadas em `src/mobile/styles/styles.test.ts`. A varredura das
+  telas (8 cortes e sobreposições corrigidos) saiu no APK 0.2.108 (20/12/2026),
+  conferida só no lab; o aviso flutuante com título longo ficou como estava
+  (bloco de 8 linhas em 1,5), decisão do CEO em aberto.
 - **Fundo: mesmos dois motores do desktop (v0.2.79)**. `src/gl/*` e
   COMPARTILHADO (cenas, sinal, paleta); o que muda por lado e so a
   origem do sinal e os tokens de cor (`MOBILE_VARS`: `--s-base` /
