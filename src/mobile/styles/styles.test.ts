@@ -200,4 +200,106 @@ describe("texto maior que o desenhado (fonte do sistema do aparelho)", () => {
   it("título em duas linhas não encosta no rótulo nem na contagem", () => {
     expect(prop(".qs", "gap")).toBe("6px");
   });
+
+  /* Varredura no laboratório do celular (scripts/ui-lab-mobile, 20/12/2026):
+     cada caso abaixo saiu de uma foto em 1,5. Na fonte 1 a tela segue igual
+     enquanto o texto cabe; texto que já não cabia na fonte 1 (nome comprido)
+     passa a quebrar lá também, em vez de cortar. */
+
+  it("Now Playing: o selo de origem cede a linha em vez de o álbum sumir", () => {
+    // "PLAYLIST Kaio Trevo · Concreto Morno" não cabe numa linha em 1,5. Com
+    // nowrap sobrava "Kaio Trevo · …": o link do álbum saía da tela.
+    expect(prop(".np .artist", "flex-wrap")).toBe("wrap");
+    expect(prop(".np .npmeta", "max-width")).toBe("100%");
+    // A regra antiga cortava o último filho inteiro; não pode voltar.
+    expect(rules(css, ".np .artist span:last-child")).toHaveLength(0);
+  });
+
+  it("Now Playing: artista e álbum cortam cada um dentro de si", () => {
+    // Botão é bloco indivisível: com as reticências no pai, o álbum inteiro
+    // virava "…". Cada link segura as suas.
+    expect(prop(".np .npmeta", "display")).toBe("flex");
+    for (const [name, value] of [
+      ["min-width", "0"],
+      ["overflow", "hidden"],
+      ["text-overflow", "ellipsis"],
+      ["white-space", "nowrap"],
+    ]) {
+      expect(prop(".np .npmeta__link", name), name).toBe(value);
+    }
+    // O separador " · " é item de flex: sem `pre` os espaços somem.
+    expect(prop(".np .npmeta > span", "white-space")).toBe("pre");
+  });
+
+  it("Now Playing: a linha de qualidade quebra em vez de perder o fim", () => {
+    // "Opus 192 · original FLAC, qualidade de CD" terminava em "qualidad…".
+    expect(prop(".np .npq", "white-space")).toBeNull();
+    for (const name of ["white-space", "overflow", "text-overflow"]) {
+      expect(prop(".np .npq span", name), name).toBeNull();
+    }
+    expect(prop(".np .npq span", "overflow-wrap")).toBe("anywhere");
+    // Em duas linhas o ponto de estado fica na primeira, não no meio do bloco.
+    expect(prop(".np .npq", "align-items")).toBe("flex-start");
+    expect(prop(".np .npq::before", "margin-top")).toBe("calc((1lh - 6px) / 2)");
+  });
+
+  it("Stations: nome e etiquetas quebram em vez de cortar", () => {
+    // O cartão é o único lugar em que o nome e a origem da station aparecem:
+    // "seed · dos seus favoritos" virava "seed · dos seus fav…" na tela estreita.
+    for (const sel of [".stcard__n", ".stcard__tags"]) {
+      for (const name of ["white-space", "overflow", "text-overflow"]) {
+        expect(prop(sel, name), `${sel} ${name}`).toBeNull();
+      }
+      expect(prop(sel, "overflow-wrap"), sel).toBe("anywhere");
+    }
+  });
+
+  it("Ajustes > Sobre: o identificador quebra em vez de cortar", () => {
+    // "dev.cmr.rustifyplayer" virava "dev.cmr.rustif…" na coluna de meia tela.
+    expect(prop(".aitem__v", "overflow-wrap")).toBe("anywhere");
+    expect(prop(".aitem__v", "text-overflow")).toBeNull();
+  });
+
+  it("Ajustes: o botão desce quando o texto ao lado ficaria espremido", () => {
+    // "Baixar e instalar" deixava o texto numa coluna de 158 px: rótulo em
+    // duas linhas e explicação em cinco. A base é em `lh` (altura de linha
+    // real), que acompanha o texto do aparelho. Px não separa a fonte 1 da
+    // 1,5; `em` ignora o zoom de texto; `ch` cai num valor reserva aqui,
+    // porque o Inter 400 tem uma face latin-ext sem o "0" por cima.
+    expect(prop(".setrow--inline", "flex-wrap")).toBe("wrap");
+    expect(prop(".setrow--inline > div:first-child", "flex")).toMatch(/^1 1 \d+(\.\d+)?lh$/);
+    // Entre o texto e o botão que desceu, o mesmo vão das linhas empilhadas.
+    expect(prop(".setrow--inline", "gap")).toBe(`${prop(".setrow", "gap")} 14px`);
+  });
+
+  it("mensagem com caminho ou endereço quebra dentro da tela", () => {
+    // O erro de leitura traz "/storage/emulated/0/Music/.rustify/manifest.json":
+    // sem espaço para quebrar, passava da borda e a tela ganhava rolagem lateral.
+    for (const sel of [".empty .e1", ".empty .e2", ".setrow__hint"]) {
+      expect(prop(sel, "overflow-wrap"), sel).toBe("anywhere");
+    }
+    // O aviso flutuante fica de fora de propósito: a largura dele sai do
+    // texto, e `anywhere` o estreitaria também na fonte 1 (decisão do dono).
+    expect(prop(".toast", "overflow-wrap")).toBeNull();
+  });
+
+  it("ações do vazio crescem com o texto até a largura da tela", () => {
+    // Travado em 260 px, "Continuar Petals & Brass" virava "Continuar Petals & Br…".
+    // 260 segue como largura na fonte 1 (o teto em `lh` fica abaixo dela); com
+    // o texto maior o teto cresce junto, até a largura da tela.
+    expect(prop(".empty__acts", "width")).toBe("fit-content");
+    expect(prop(".empty__acts", "min-width")).toBe("min(260px, 100%)");
+    expect(prop(".empty__acts", "max-width")).toBe("min(100%, max(260px, 13lh))");
+  });
+
+  it("mini player e tabbar com altura mínima, nunca fixa", () => {
+    // Em 1,5 sobram 3 a 6 px; a regra do DESIGN.md vale antes de faltar.
+    for (const sel of [".mini", ".dock .mini", ".tabbar", ".dock .tabbar"]) {
+      expect(prop(sel, "height"), sel).toBeNull();
+    }
+    expect(prop(".mini", "min-height")).toBe("var(--mini-h)");
+    expect(prop(".dock .mini", "min-height")).toBe("60px");
+    expect(prop(".tabbar", "min-height")).toBe("var(--tabbar-h)");
+    expect(prop(".dock .tabbar", "min-height")).toBe("52px");
+  });
 });

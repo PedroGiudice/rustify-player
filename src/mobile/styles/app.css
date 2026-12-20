@@ -254,24 +254,34 @@
   text-align: center;
   color: var(--t3);
 }
+/* `overflow-wrap: anywhere`: o erro de leitura traz um caminho sem espaço
+   ("/storage/emulated/0/Music/.rustify/manifest.json") que, com a fonte do
+   sistema em 1,5, passava da borda e dava rolagem lateral à tela. */
 .empty .e1 {
   font-size: 14px;
   color: var(--t2);
+  overflow-wrap: anywhere;
 }
 .empty .e2 {
   font-size: 12px;
   margin-top: 6px;
   text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
-/* Ações do vazio (A64): botões de 44 px, empilhados e centrados; o texto
-   longo ("Continuar <título>") corta em reticências. */
+/* Ações do vazio (A64): botões de 44 px, empilhados e centrados. Na fonte 1
+   o bloco tem 260 px e o título longo ("Continuar <título>") corta em
+   reticências. Com o texto do aparelho maior, o teto cresce junto (13 alturas
+   de linha: 253 px na fonte 1, 376 em 1,5), até a largura da tela: em 1,5
+   "Continuar Petals & Brass" não cabia nos 260. */
 .empty__acts {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
   margin: 18px auto 0;
-  max-width: 260px;
+  width: fit-content;
+  min-width: min(260px, 100%);
+  max-width: min(100%, max(260px, 13lh));
 }
 .empty__acts .btn {
   flex: none;
@@ -379,7 +389,8 @@
   background: none;
   border-top: 0;
   border-bottom: 1px solid var(--div-subtle);
-  height: 60px;
+  /* Mínima, nunca fixa: o texto do aparelho sai maior que os tokens. */
+  min-height: 60px;
   /* Os dois eixos são do JS (prev/next na horizontal, abrir na vertical):
      com pan-y o navegador assumia o arraste vertical e cancelava (A58). */
   touch-action: none;
@@ -387,7 +398,7 @@
 .dock .tabbar {
   background: none;
   border-top: 0;
-  height: 52px;
+  min-height: 52px;
 }
 .vu {
   display: flex;
@@ -541,27 +552,29 @@
   color: var(--accent);
 }
 /* O que toca e o original (B15): mono pequeno em --t3, com um ponto de
-   estado (--ok limpo, --warn lossy, --t4 não medido). */
+   estado (--ok limpo, --warn lossy, --t4 não medido). A linha QUEBRA: com a
+   fonte do sistema em 1,5, "original FLAC, qualidade de CD" terminava em
+   "qualidad…". O ponto fica centrado na primeira linha (1lh = a altura de
+   linha real, já com o texto maior), não no meio do bloco. */
 .np .npq {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 7px;
   margin-top: 8px;
   font-family: var(--mono);
   font-size: var(--fs-label);
   color: var(--t3);
   min-width: 0;
-  white-space: nowrap;
 }
 .np .npq span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .np .npq::before {
   content: "";
   flex: 0 0 6px;
   height: 6px;
+  margin-top: calc((1lh - 6px) / 2);
   border-radius: var(--r-pill);
   background: var(--t4);
 }
@@ -571,20 +584,19 @@
 .np .npq[data-tone="warn"]::before {
   background: var(--warn);
 }
+/* Selo de origem + artista · álbum. Cabendo, é uma linha só; não cabendo
+   (fonte do sistema em 1,5, nome comprido), o selo fica na linha dele e os
+   links descem inteiros. Sem vão entre as duas linhas: o respiro já vem do
+   alvo de toque dos links. */
 .np .artist {
   font-size: 13px;
   color: var(--t2);
   margin-top: 6px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: nowrap;
+  gap: 0 8px;
+  flex-wrap: wrap;
   min-width: 0;
-}
-.np .artist span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .srcbadge {
   font-family: var(--mono);
@@ -816,21 +828,32 @@
   color: var(--t3);
   margin-top: 3px;
   text-wrap: pretty;
+  /* O erro da atualização pode trazer endereço ou hash sem espaço. */
+  overflow-wrap: anywhere;
 }
 .setrow__hint.mono {
   font-family: var(--mono);
   font-size: var(--fs-label);
   word-break: break-all;
 }
+/* Texto à esquerda, botão à direita. Quando o texto ficaria espremido (fonte
+   do sistema em 1,5 com "Baixar e instalar" ao lado: rótulo em duas linhas e
+   explicação em cinco), o botão desce para a linha de baixo, com o vão das
+   linhas empilhadas. A base do texto é em `lh` de propósito: é a altura de
+   linha REAL, então cresce com o texto do aparelho (7lh = 136 px na fonte 1,
+   203 em 1,5). Em px não dá para separar a fonte 1 da 1,5; `em` ignora o zoom
+   de texto do WebView; e `ch` aqui não mede o "0" (o Inter 400 tem uma face
+   latin-ext sem dígitos por cima e o navegador cai num valor reserva). */
 .setrow--inline {
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 9px 14px;
 }
 .setrow--inline > div:first-child {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 7lh;
 }
 .seg {
   display: flex;
@@ -939,14 +962,15 @@
   color: var(--t3);
   text-transform: uppercase;
 }
+/* O valor quebra em qualquer ponto: "dev.cmr.rustifyplayer" não tem espaço
+   e, com a fonte do sistema em 1,5, saía cortado ("dev.cmr.rustif…"). */
 .aitem__v {
   display: block;
   font-family: var(--mono);
   font-size: var(--fs-label);
   color: var(--t2);
   margin-top: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .app-bg {
@@ -1043,23 +1067,22 @@
   align-items: center;
   gap: 8px;
 }
+/* Nome e etiquetas QUEBRAM: o cartão é o único lugar em que aparecem, e com
+   o texto do aparelho maior "seed · dos seus favoritos" saía cortado. O
+   cartão não tem altura fixa e cresce com a linha a mais. */
 .stcard__n {
   font-size: var(--fs-body);
   font-weight: 600;
   letter-spacing: -0.01em;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .stcard__tags {
   font-family: var(--mono);
   font-size: var(--fs-label);
   color: var(--t3);
   margin-top: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .stcard__meta {
   font-family: var(--mono);
@@ -1308,15 +1331,29 @@
 /* O padding vertical de .npmeta e dos links cresce o alvo para ~40 px sem
    mexer na linha (margem negativa); sem ele o overflow do .npmeta cortava o
    alvo na altura do texto (A59). */
+/* Os links são botões, blocos indivisíveis: com as reticências no .npmeta o
+   álbum inteiro virava "…" ("Kaio Trevo · …"). Por isso o .npmeta é flex e
+   cada link corta dentro de si. */
 .np .npmeta {
+  display: flex;
+  align-items: center;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  max-width: 100%;
   white-space: nowrap;
   padding: 12px 0;
   margin: -12px 0;
 }
+/* O separador " · " é item de flex: sem `pre` os espaços dele somem. */
+.np .npmeta > span {
+  flex: none;
+  white-space: pre;
+}
 .np .npmeta__link {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: none;
   border: 0;
   padding: 12px 0;

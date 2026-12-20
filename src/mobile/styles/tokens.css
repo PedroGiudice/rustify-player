@@ -355,7 +355,7 @@ body {
   align-items: center;
   gap: 11px;
   padding: 0 14px;
-  height: var(--mini-h);
+  min-height: var(--mini-h);
   background: rgba(22, 22, 22, 0.92);
   border-top: 1px solid var(--div-subtle);
 }
@@ -399,7 +399,7 @@ body {
 }
 .tabbar {
   display: flex;
-  height: var(--tabbar-h);
+  min-height: var(--tabbar-h);
   background: var(--s-low);
   border-top: 1px solid var(--div-subtle);
 }
