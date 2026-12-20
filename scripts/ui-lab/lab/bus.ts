@@ -56,6 +56,14 @@ export function emit(event: string, payload: unknown) {
   }
 }
 
+/** Entrega `payload` a um callback registrado por `transformCallback` (o que
+ *  o Tauri real faz em `runCallback`). É por aqui que o lab do celular
+ *  (scripts/ui-lab-mobile) fala com um `Channel`: os eventos de plugin do
+ *  Android chegam por canal, não pelo `plugin:event`. */
+export function runCallback(id: number, payload: unknown) {
+  callbacks.get(id)?.(payload);
+}
+
 export function listenerCount(event: string): number {
   return listeners.filter((l) => l.event === event).length;
 }

@@ -1,0 +1,7 @@
+{
+  // Typecheck do lab do celular: npx tsc --noEmit -p scripts/ui-lab-mobile
+  // (fora do `npm run typecheck` do app, que só cobre src/).
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "types": ["vite/client"], "resolveJsonModule": true },
+  "include": ["lab", "../ui-lab/lab/bus.ts", "../../src/env.d.ts"]
+}
