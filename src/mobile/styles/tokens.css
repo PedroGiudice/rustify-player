@@ -220,10 +220,14 @@ body {
   scroll-snap-align: start;
   flex: 0 0 210px;
   padding: 14px;
-  height: 112px;
+  /* Altura mínima, não fixa: com a fonte do sistema acima de 1 (1,5 no S24 do
+     dono) o título quebra em duas linhas e o cartão precisa crescer; o vizinho
+     estica junto (flex). Travada em 112 px, a contagem saía cortada. */
+  min-height: 112px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: 6px;
   background: var(--s-c);
   border: 1px solid var(--div-subtle);
   border-radius: var(--r-xl);

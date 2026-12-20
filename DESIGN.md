@@ -658,7 +658,8 @@ lista; grade de capa só onde a capa decide (Álbuns, Playlists).
 **S24** é uma coluna com viewport cheia e recortes de segurança (`--safe-t`,
 `--safe-b`): cabeçalho `8px 20px 14px`, seções com 20 px laterais e 22 px entre
 blocos, grade de álbuns em duas colunas (gap 12), carrossel de atalhos com
-`scroll-snap` (cards de 210x112), tabbar de 56 px (`--tabbar-h`) e mini player
+`scroll-snap` (cards de 210 de largura e altura MÍNIMA de 112, que crescem com
+o texto), tabbar de 56 px (`--tabbar-h`) e mini player
 de 56 px (`--mini-h`). No Now Playing, capa de 214 px centrada, controles com
 alvos de 44 px e botão de play de 60 px, gap `clamp(8px, 5vw, 26px)`; a largura
 útil do S24 é 316 px. Todo alvo de toque tem `--tap-min` 44 px (onde a linha
@@ -668,6 +669,15 @@ tokens de movimento do desktop (`--ease-out`, `--ease-in`, `--dur-*`,
 `--dur-press` no toque que afunda) e tem o próprio "reduzir movimento"
 (`src/mobile/motion.ts`). No Now Playing, Curtir fica à direita do título e a
 qualidade medida tem linha própria.
+
+**O texto do S24 sai maior que os tokens.** O aparelho do dono roda com a
+fonte do sistema em 1,5 (`adb shell settings get system font_scale`, lido em
+20/12/2026) e o WebView aplica isso a todo texto: os 17 px do Lead viram 25,5
+na tela, sem mexer em largura, altura nem padding. Contêiner que guarda texto
+usa altura MÍNIMA, nunca fixa, e título pode quebrar linha. Caso real: o
+cartão de atalho travado em 112 px cortava a contagem ("2.214 faixas") quando
+"Tudo em aleatório" passou a ocupar duas linhas. Conferir tela do S24 com o
+texto em 1 e em 1,5 (no Chromium da VM, multiplicando os `--fs-*`).
 
 **Ritmo**: o espaço de tela é dos tokens `--space-*`; o modo compacto troca
 os sete (24/16/12/32/20/12/12) e as regras que os usam encolhem juntas,

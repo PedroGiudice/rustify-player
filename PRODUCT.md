@@ -13,7 +13,8 @@ das duas segue linguagem de design nativa do sistema operacional.
 ## Users
 
 Um usuário só: o dono do acervo (o CEO do projeto). Escuta no desktop (cmr-auto, monitor
-externo 1920x1080 com zoom 1,1 no app) e no celular (Galaxy S24). Não há outros públicos;
+externo 1920x1080 com zoom 1,1 no app) e no celular (Galaxy S24, com a fonte do sistema em 1,5:
+todo texto do app sai 1,5 vez maior que o desenhado). Não há outros públicos;
 nenhuma decisão de produto se justifica por "usuário hipotético".
 
 ## Product Purpose

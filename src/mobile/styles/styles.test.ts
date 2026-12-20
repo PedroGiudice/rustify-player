@@ -187,3 +187,17 @@ describe("escala de texto e raio do S24 (A63)", () => {
     }
   });
 });
+
+/* O S24 do dono roda com a fonte do sistema em 1,5 e o WebView aplica isso a
+   todo texto: 17 px viram 25,5 e o título do cartão de atalho quebra em duas
+   linhas. Com a altura travada, a contagem saía cortada pela borda (20/12/2026). */
+describe("texto maior que o desenhado (fonte do sistema do aparelho)", () => {
+  it("o cartão de atalho cresce com o texto: altura mínima, nunca fixa", () => {
+    expect(prop(".qs", "height")).toBeNull();
+    expect(prop(".qs", "min-height")).toBe("112px");
+  });
+
+  it("título em duas linhas não encosta no rótulo nem na contagem", () => {
+    expect(prop(".qs", "gap")).toBe("6px");
+  });
+});
