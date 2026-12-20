@@ -59,7 +59,10 @@ código:
   atualizou). O workspace declara `rust-version = "1.78"`: API do `std` mais
   nova que isso não entra sem subir esse número (caso real: o 1.100 deprecou
   `fetch_update` e o substituto `try_update` não existe no 1.78; o contador do
-  espectro em `desktop.rs` virou laço de compare-exchange).
+  espectro em `desktop.rs` virou laço de compare-exchange). A **0.2.107**
+  (20/12/2026, `.deb` e APK) é o primeiro binário feito com esse compilador e
+  com o Tauri 2.11.6, e não traz mais nada: comportamento que mude a partir
+  dela sem mudança de código do app tem aí o primeiro suspeito.
 - Worktree novo (`.claude/worktrees/*`) não traz o que o git ignora: `npm ci` e
   copiar do checkout principal `src-tauri/binaries/` e
   `src-tauri/crates/audio-engine/tests/fixtures/`. Sem as fixtures, 17 testes de
