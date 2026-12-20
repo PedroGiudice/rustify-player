@@ -14,7 +14,7 @@
      fx        synth | real (fixtures-real/, se existir)
      theme     nome do JSON em fixtures/themes ou fixtures-real/themes; none = sem tema (o :root claro)
      tweaks    ceo (ajustes do CEO) | default (sem kv-tweaks)
-     bg        2d | webgl:<cena> (poeira=dust, relief, orbits, nebula, paint, riso, lorem, mandala)
+     bg        2d | webgl:<cena> (poeira=dust, relief, orbits, nebula, paint, riso, lorem, mandala, lava)
      track     apelido da fixture (default, long, white, dark, saturated, plain-lyrics, no-lyrics, lossy, hires) ou id; none = sem faixa
      play      playing | paused
      fftAt     segundo da gravação de FFT onde o replay começa (padrão 78)

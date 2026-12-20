@@ -65,8 +65,9 @@ describe("Settings — controles do fundo 2D", () => {
 describe("Settings — textos do fundo (A33)", () => {
   it("a dica do motor conta as cenas pelo registro, por extenso", () => {
     const r = render(() => <Settings />);
-    expect(SCENE_KEYS.length).toBe(8);
-    expect(r.getByText(/as mesmas oito cenas do desktop/)).toBeTruthy();
+    // Nove desde a Lava (20/12/2026), que entrou ao lado da Riso.
+    expect(SCENE_KEYS.length).toBe(9);
+    expect(r.getByText(/as mesmas nove cenas do desktop/)).toBeTruthy();
   });
 
   it("WebGL no ar: só os fps medidos, sem o nome da GPU", () => {

@@ -21,6 +21,7 @@ import { paint } from "./scenes/paint";
 import { riso } from "./scenes/riso";
 import { lorem } from "./scenes/lorem";
 import { mandala } from "./scenes/mandala";
+import { lava } from "./scenes/lava";
 
 export const SCENES: Readonly<Record<SceneKey, SceneDef>> = {
   dust,
@@ -31,4 +32,5 @@ export const SCENES: Readonly<Record<SceneKey, SceneDef>> = {
   riso,
   lorem,
   mandala,
+  lava,
 };

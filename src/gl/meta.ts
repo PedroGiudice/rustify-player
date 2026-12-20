@@ -61,6 +61,11 @@ export const SCENE_META = [
     label: "Mandala",
     hint: "Anéis fractais concêntricos em linha: graves aprofundam o túnel, o kick gira a mandala, agudos acendem o detalhe",
   },
+  {
+    key: "lava",
+    label: "Lava",
+    hint: "Cera de lâmpada de lava: hastes sobem e a cabeça se solta; graves esquentam e aceleram a cera, o kick sobe da base como onda de calor",
+  },
 ] as const;
 
 export type SceneKey = (typeof SCENE_META)[number]["key"];

@@ -391,14 +391,14 @@ persistidos em localStorage), seletores empilhados no NowPlaying e teclas
 design_handoff_persistent_background/` (HTML = fonte da verdade dos
 numeros).
 
-**Motor WebGL do bg (6 cenas, WebGL2 puro desde a branch
+**Motor WebGL do bg (9 cenas, WebGL2 puro desde a branch
 `feat/gl-webgl2-engine`)**: o fundo tem DOIS motores e o
 Tweaks (secao "Fundo", `bgEngine`) escolhe qual monta — nunca os dois
 juntos, entao segue existindo UM rAF e UM contexto GL. `2d` = o
 SpectrumCanvas de sempre (18 shapes x 5 renderers, intocado); `webgl` =
 `src/gl/engine.ts` (sem three) com as cenas de `src/gl/scenes/<chave>.ts`
-(`bgScene`): Poeira, Relevo, Orbitas, Nebula, Tinta (`paint`), Riso, Lorem e
-Mandala (v0.2.95, 18/10).
+(`bgScene`): Poeira, Relevo, Orbitas, Nebula, Tinta (`paint`), Riso, Lorem,
+Mandala (v0.2.95, 18/10) e Lava (20/12).
 Contrato de cena em `src/gl/scene.ts`; cena nova entra em DOIS registros,
 `gl/meta.ts` (SCENE_META: rotulo e dica do Tweaks) e `gl/registry.ts`
 (nao compila se faltar um). Custo por cena no WebKitGTK real:
@@ -460,8 +460,9 @@ Riso 2,9 ms, Nebula reduzida 4,4 ms, Tinta 8,4 ms).
   grave. Shader = soma pura de metaballs, sem `uSkin` nem costura. Metas no replay
   `fft-real-2609` (`risoSkin.test.ts`): refusões em até 2 s tocando 0; blob único tocando
   58,3 %; parado igual à cena sem pele. Brilho fixo: mancha L 0,47, miolo L 0,59 (OKLab,
-  `RISO_L_*` em `riso.ts`); grão por hash sem seno. Custo novo ainda NÃO medido na cmr-auto
-  (esperado ~3,3-3,5 ms; medir no gl-bench). Câmera 2% mais longe (`RISO_ZOOM`).
+  `RISO_L_*` em `riso.ts`); grão por hash sem seno. Custo na cmr-auto (gl-bench, 20/12, máquina
+  livre, app fechado): 2,2-2,3 ms a 1857x1048, 3,3-3,6 ms em `ambient=1`, 0,5 ms a 411x891.
+  Câmera 2% mais longe (`RISO_ZOOM`).
   **Proporção em tela em pé (18/12, 0.2.106)**: a unidade da cena é o lado MENOR da tela
   (`risoExtentX/Y`; no shader, `ext`), e em pé a composição é a de paisagem transposta. Antes
   tudo era medido pela altura: no S24 (411x891) a maior mancha tinha 117 % da largura e a
@@ -469,6 +470,40 @@ Riso 2,9 ms, Nebula reduzida 4,4 ms, Tinta 8,4 ms).
   (imagem idêntica pixel a pixel no gl-bench a 1857x1048). Conferir em pé:
   `gl-bench ... --query 'w=411&h=891&scenes=riso&shots'`. As outras cenas não foram mexidas;
   Tinta e Mandala também medem pela altura e ficam mais "de perto" no celular.
+- **Lava (20/12/2026, pedido do CEO a partir de um vídeo de lava lamp)**: cena NOVA ao lado
+  da Riso, que não mudou ("depois de testar e aprovar a gente substitui ou não": trocar é
+  decisão dele, no app). Cera em tela inteira sobre preto, duas camadas que encostam sem
+  fundir, ciclo haste > pescoço > cabeça solta como função fechada do relógio da cena
+  (`scenes/lavaModel.ts`, CPU, com regulador de cobertura por coluna). Dois passes
+  (`scenes/lava.ts`): campo das elipses num buffer a 1/4 (RGBA16F, reserva RGBA8), refeito a
+  cada 2 quadros (`FIELD_EVERY`), e pele em resolução cheia. Cor = rampa de calor em OKLCH
+  com claridade fixa (brasa L 0,33 a âmbar L 0,575; a capa dá matiz e croma). Som: grave vira
+  calor (envelope de 1,5 s), que acelera a cera até +50 % e a incha 4 %; médio aquece o
+  miolo; kick = onda de calor que sobe da base; agudo não mexe. Medido na VM: brilho de área
+  0,209 no pior caso (kick, capas limão e azul), média <= 0,06, cera 35-45 % da tela;
+  `ambientDirect` ligado (paridade 55,5 dB). Três armadilhas pagas, com teste:
+  (1) **a VM engana nesta cena, e a placa ocupada também**: no llvmpipe pesa a pele e a Lava
+  final sai a 3,0x a Riso; na GPU da cmr-auto pesa o campo (desenho em framebuffer próprio,
+  por isso o campo a 30 Hz) e, com a máquina livre, sai a 1,8x. A decomposição do protótipo
+  (~6 ms por desenho em framebuffer, do tamanho que for) foi tirada com vídeo tocando na
+  máquina e está inflada (a Riso deu 3,2-4,3 ms naquela rodada, 2,2-2,3 livre): não usar o
+  absoluto, e ela não foi refeita com a máquina livre;
+  (2) **cena que se configura pela proporção precisa de tolerância**: o buffer do ambient é
+  arredondado para cima (465x262) e muda a proporção em 0,16 %; por igualdade o modelo
+  reiniciava e a cera saltava ao sair do Now Playing (`fitLava`, `LAVA_ASPECT_TOL`);
+  (3) **cor que gira "para um lado" do círculo de matiz, ou segunda cor que entra por
+  limiar, salta no morph da capa** (ciclo da paleta): giro e peso contínuos, teste de
+  continuidade em `lava.test.ts`.
+  **Custo da cena final na cmr-auto (gl-bench, 20/12, 3 rodadas, app fechado, sem vídeo, carga
+  0,4-1,2, CPU a 73-80 °C antes e 86-93 °C depois de cada rodada)**: 1857x1048 em tela cheia
+  4,0-4,1 ms (Tinta 7,0-7,1; Riso 2,2-2,3), ou 0,57x a Tinta (alvo <= 0,8x); `ambient=1`
+  1,2 ms (Tinta 1,3; Riso 3,3-3,6), ou 0,88-0,97x a Tinta (alvo <= 1,0x); 411x891 0,9 ms
+  (Tinta 1,5-1,6; Riso 0,5). Os dois alvos fecharam. NÃO medido: fps no app aberto
+  (Tweaks > Medir cenas, o critério de aceite; só com a cena instalada) e o S24 (o 411x891
+  acima é a placa da cmr-auto). Antes de medir lá, conferir se há vídeo tocando (Stremio,
+  navegador): GPU ocupada não aparece no `loadavg` (o protótipo, medido com vídeo tocando, deu
+  13,7 ms). Histórico, variantes descartadas e pendências:
+  `docs/contexto/20122026-cena-lava.md`.
 - `src/gl/meta.ts` NAO importa codigo de GL (nomes das cenas +
   `glStatus`); e o que store e Tweaks consomem. O componente pesado
   (`components/GlBackground.tsx`) entra por `lazy()` no App e quem roda

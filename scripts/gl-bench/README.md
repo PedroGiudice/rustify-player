@@ -66,6 +66,11 @@ Parâmetros da página (`--query`):
 | `xfade` | mede cada cena com a dissolução de troca de cena ativa no quadro inteiro (retrato da cena anterior por cima, `gl/engine.ts`): a diferença para a rodada sem `xfade` é o custo da transição, que no app só existe durante 1,4 s depois de trocar de cena (1,8 s ao ligar o motor) |
 | `ambient=1` | mede cada cena no modo ambient (o fundo fora do Now Playing): a cena desenha num buffer de tela cheia e o motor reduz a 1/4, desfoca (gaussiana separável, 2 passagens) e compõe com saturação 0,9 e ganho 0,8 (`gl/ambient.ts`). A diferença para `ambient=0` (ou sem o parâmetro) é o custo do passe, que no app vale em toda vista que não é o Now Playing. Com `shots`, o PNG sai desfocado |
 | `sync` | lê 1 pixel depois de cada quadro (não só no fim do lote). Obrigatório para comparar na VM: o llvmpipe descarta os quadros pendentes do lote quando o seguinte limpa a tela, e sem `sync` a cena direto na tela mede só uma fração do trabalho (Tinta: 4,3 ms sem `sync`, 21,1 ms com, em 28/10) |
+| `settle=<s>` | a cena desenha esses segundos (sinal simulado) antes da foto: cena com estado próprio aparece desenvolvida |
+| `every=<s>&from=<s>` | com `settle` e `shots`, fotografa também durante o settle, a cada `every` s a partir de `from` (`<cena>-t<s>.png`; com `every` < 1, `<cena>-f<nnnn>.png`, quadros de vídeo) |
+| `at=<s>,<s>` | com `replay` e `shots`: foto nesses instantes do replay (s desde o início), a cena desenhando os 8 s anteriores com o dt gravado (`replay-t<s>-<cena>.png`) |
+| `lavakick=<y>` | força a onda de calor do kick da Lava nessa altura (lados menores a partir da base), na força máxima: a foto do pior caso de brilho |
+| `lavamask` | junto de cada foto da Lava, `<base>-mask.png` do mesmo quadro: R = cera, G = frente, B = trás |
 | `cfg=ceo` / `cfg=default` | cfg do sinal no replay: `ceo` (padrão; Bass 0,30, Mid 0,15, Treble 0,10, smoothing 1,0, pulse, depth 1,0) ou os defaults do app. Sem replay, sempre os defaults |
 
 O shot (e a fração de pixels acesos) sai de UM quadro num instante
@@ -166,8 +171,100 @@ tempo, F antigo e F novo de cada instante. Medido em 26/09 a 1857x1048:
 As metas da calibração ficam travadas por faixa em
 `src/gl/reliefReaction.test.ts` (o mesmo replay, no vitest).
 
+## Lava (dez/2026)
+
+Cera de lava lamp em tela inteira (`src/gl/scenes/lava.ts`, geometria em
+`lavaModel.ts`): duas camadas que não se somam, montes na base e no topo,
+hastes cuja cabeça se solta, corpos soltos e um regulador de cobertura na
+CPU. Dois passes: o campo das ~70 elipses num buffer a 1/4 por eixo
+(RGBA16F, ou RGBA8 comprimido quando o contexto não renderiza em float; o
+JSON traz `note: "campo RGBA16F"`), refeito a cada 2 quadros; e a pele em
+resolução cheia a cada quadro (B-spline cúbica só perto da cera, saída
+antecipada no preto). No ambient parado desenha direto a 1/4
+(`ambientDirect`).
+
+**A VM engana nesta cena.** No llvmpipe o que pesa é a pele (leitura de
+textura em software); na GPU da cmr-auto pesa o campo: qualquer desenho num
+framebuffer próprio custou ~6 ms por quadro a 1857x1048 (~2,5 ms a 411x891),
+do tamanho que for (o mesmo campo recortado a 8x8 px custou igual), e a
+aritmética das elipses ~3 ms. A razão Lava/Riso foi 2,4x na VM e 3,5x na
+placa real para o mesmo build. Decomposição do PROTÓTIPO (não da cena
+final; branch `proto/lava-lamp`) na cmr-auto em 20/12, carga 0,8-1,3, app
+fechado, mas com vídeo tocando na máquina (Stremio): o absoluto está
+inflado, vale só a comparação dentro da rodada (a medição da cena final
+com a máquina livre, mais abaixo, mostra o quanto):
+
+| variante (1857x1048, Riso na mesma rodada 3,2-4,3 ms) | protótipo |
+|---|---|
+| cena inteira | 13,5-13,7 ms |
+| campo só no 1º quadro (pele sozinha) | 4,6-5,2 ms |
+| campo vazio (shader trivial no mesmo buffer) | 10,7 ms |
+| campo recortado a 8x8 px | 10,7 ms |
+| metade das elipses | 12,1 ms |
+| pele reduzida a uma leitura | 8,4 ms |
+| saída antecipada no preto | 11,75 ms |
+| campo a cada 2 / 3 quadros | 9,6 / 7,5 ms |
+| campo por transform feedback (sem framebuffer) | 49 ms |
+| 411x891: inteira / campo vazio / pele sozinha | 4,3 / 3,6 / 1,1 ms |
+
+Na VM (llvmpipe, `sync`, 20/12, mesma sessão; só direção):
+
+| 1857x1048 | Riso | Tinta | protótipo | Lava |
+|---|---|---|---|---|
+| tela cheia | 3,6-3,8 ms | 20,9-21,0 | 8,5-8,6 | 11,3 |
+| `ambient=1` | 7,6-7,8 | 5,5-5,8 | 12,5 | 5,1 |
+| 411x891 | 0,9 | 4,6-4,7 | 2,3 | 2,7 |
+
+Paridade do ambient direto contra o caminho cheio (foto a 1/4 desfocada):
+55,5-56,2 dB e -0,2 % de brilho médio em 1857x1048; 50,8 dB e +0,6 % em
+411x891 (sem o piso de 128 linhas do campo, 39,1 dB em pé).
+
+Cobertura (máscara a cada 2 s por 60 s, `settle=60&every=2&from=2&lavamask`):
+1857x1048 cera 35,1-44,2 %, pior coluna 22,6 %, bordas livres 36,9 % embaixo e
+38,4 % em cima; 411x891 35,9-45,6 % (1 amostra de 30 acima de 45 %), pior
+coluna 25,9 %, bordas 44,0 / 44,3 %. Em 5 min (simulação na CPU,
+`lavaModel.test.ts`) 3-7 % das amostras saem da faixa de 35-45 %.
+
+Custo da cena FINAL na placa real (cmr-auto, UHD 620, 20/12 à noite, commit
+cc035d9): app fechado, nenhum player de vídeo aberto, carga 0,4-1,2, CPU a
+73-80 °C antes e 86-93 °C depois de cada rodada. Três rodadas, sem `sync`, as
+três cenas na mesma rodada; faixa das medianas:
+
+| | Riso | Tinta | Lava | Lava / Tinta (alvo) |
+|---|---|---|---|---|
+| 1857x1048, tela cheia | 2,2-2,3 ms | 7,0-7,1 | 4,0-4,1 | 0,57x (<= 0,8x) |
+| 1857x1048, `ambient=1` | 3,3-3,6 | 1,3 | 1,2 | 0,88-0,97x (<= 1,0x) |
+| 411x891 | 0,5 | 1,5-1,6 | 0,9 | 0,55-0,61x |
+
+Os dois alvos fecharam. Entre rodadas a mediana variou menos de 4 % em tela
+cheia; `glError` 0 e campo em RGBA16F nas nove medições.
+
+Com a máquina livre a Lava final fica em 1,8x a Riso na placa (3,0x no
+llvmpipe, tabela acima), e os absolutos da decomposição do protótipo não se
+sustentam: a Riso, que não mudou de código, deu 3,2-4,3 ms naquela rodada e
+2,2-2,3 nesta. O passe inteiro do ambient no caminho cheio (Riso: buffer de
+tela cheia, redução, desfoque e composição) custou +1,1 a +1,4 ms, contra
+~+8 ms em 28/10 com o app aberto e a CPU a 97-99 °C. Custo de framebuffer
+nesta GPU depende muito do que mais está usando a placa. A decomposição do
+protótipo não foi refeita com a máquina livre.
+
+Não medido: fps no app aberto (Tweaks > Medir cenas, o critério de aceite;
+só com a cena instalada) e o S24 (o 411x891 acima é a placa da cmr-auto, não
+a do celular).
+
+Para repetir (máquina livre, as três cenas na mesma rodada):
+
+```bash
+for q in 'w=1857&h=1048' 'w=1857&h=1048&ambient=1' 'w=411&h=891'; do
+  timeout 120 python3 run_bench.py <build> --query "$q&scenes=riso,paint,lava" --json | tail -1
+done
+```
+
 ## Ler o resultado
 
+- Antes de medir, confira se há vídeo tocando na máquina (Stremio,
+  navegador): GPU ocupada NÃO aparece no `loadavg`, e o bench em tela cheia
+  ainda pode engasgar o vídeo de quem está usando.
 - Meça com a máquina ociosa e anote a carga (`cat /proc/loadavg`) e a
   temperatura (`/sys/class/thermal/thermal_zone*/temp`). Com o app
   aberto e a CPU perto de 100 °C os tempos chegam a multiplicar por 6;

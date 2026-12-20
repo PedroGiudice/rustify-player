@@ -32,7 +32,7 @@ caiu no ErrorBoundary conta.
 | `--shots` | `all` ou lista: home, now-playing, library, library-albums, library-artists, library-liked, library-playlists, albums, artists, tracks, album, artist, playlists, playlist, history, queue, stations, crate, crate-queue, crate-tidal, signal, settings, e overlays: tweaks, queue-drawer, palette, context-menu, move-dialog, selection (3 linhas), toast |
 | `--state` | `normal`, `vazio` (acervo e filas vazios), `erro` (toda leitura rejeita), `carregando` (toda leitura fica pendente) |
 | `--theme` | `really-dark` (padrão; o do CEO), `none` (sem tema: o `:root` claro), ou outro JSON das fixtures |
-| `--bg` | `2d` ou `webgl:<cena>` (dust, relief, orbits, nebula, paint, riso, lorem, mandala); sem a opção vale o preset do CEO, `webgl:riso` |
+| `--bg` | `2d` ou `webgl:<cena>` (dust, relief, orbits, nebula, paint, riso, lorem, mandala, lava); sem a opção vale o preset do CEO, `webgl:riso` |
 | `--track` | apelido da fixture: default, long (título com 80+ caracteres), white (capa branca), dark, saturated, plain-lyrics (letra sem tempo), no-lyrics, lossy, hires; ou um id; `none` = sem sessão |
 | `--play` | `playing` (padrão; posição andando e FFT real em replay) ou `paused` |
 | `--fx` | `synth` (padrão, versionada) ou `real` (depois do `fetch_fixtures.py`) |

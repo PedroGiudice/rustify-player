@@ -25,6 +25,20 @@
      relief=all   mede o Relevo em TODAS as variantes numa rodada: o
                   original, mesh x 2 formas e ridges/contours/weave x
                   2 formas x 2 superfícies (15)
+     every=<s>&from=<s>
+                  com settle e shots, fotografa também DURANTE o settle, a
+                  cada `every` s a partir de `from` (<base>-t<s>.png; com
+                  every < 1, <base>-f<nnnn>.png, para montar vídeo): a
+                  sequência de uma cena com estado numa rodada só
+     at=<s>,<s>   com replay e shots: fotos nesses instantes do replay (s desde o
+                  início), a cena desenhando os 8 s anteriores com o dt
+                  gravado: replay-t<s>-<cena>.png
+     lavakick=<y> força a onda de calor do kick da Lava nessa altura (lados
+                  menores a partir da base), na força máxima: a foto do pior
+                  caso de brilho
+     lavamask     junto de cada foto da Lava, <base>-mask.png do mesmo quadro:
+                  R = cera, G = frente, B = trás (fração de cera, bordas
+                  livres, defeitos por camada)
      settle=<s>   antes da foto, desenha esses segundos de sinal (até 60):
                   cena com estado próprio (ondas do kick da Lorem, giro da
                   Mandala) aparece com o estado desenvolvido
@@ -92,6 +106,7 @@ import {
 import { reliefAmpFactor, reliefOriginalFactor } from "../../src/gl/reliefReaction";
 import type { GlPalette } from "../../src/gl/palette";
 import type { SceneDef } from "../../src/gl/scene";
+import { lavaFieldFormat, setLavaDebugMask, setLavaKickProbe } from "../../src/gl/scenes/lava";
 import { createSim, stepSim } from "./sim";
 
 const QS = new URLSearchParams(location.search);
@@ -113,6 +128,8 @@ const REPLAYS: Record<string, () => Promise<FftFixture>> = {
   "fft-real-2609": () =>
     import("../../src/gl/__fixtures__/fft-real-2609.json").then((m) => m.default as unknown as FftFixture),
 };
+/** Com replay e at=, a cena desenha estes segundos antes de cada foto. */
+const REPLAY_DRAW_S = 8;
 /** Instantes fotografados no replay e a distância mínima entre eles (s). */
 const REPLAY_SHOTS = 2;
 const REPLAY_GAP_S = 5;
@@ -159,6 +176,8 @@ interface SceneResult {
   lit: number | null;
   glError: number;
   error: string | null;
+  /** Observação da cena (Lava: formato do buffer do campo que o contexto aceitou). */
+  note?: string;
 }
 
 const logEl = document.getElementById("log");
@@ -228,6 +247,12 @@ async function run(): Promise<void> {
   const shots = q.has("shots");
   const settle = Math.max(0, Math.min(60, Number(q.get("settle") ?? 0) || 0));
   const reliefQ = q.get("relief");
+  const every = Math.max(0, Number(q.get("every") ?? 0) || 0);
+  const from = Math.max(0, Number(q.get("from") ?? 0) || 0);
+  const lavaKickY = q.get("lavakick");
+  setLavaKickProbe(lavaKickY !== null && Number.isFinite(Number(lavaKickY)) ? { y: Number(lavaKickY), amp: 1 } : null);
+  const lavaMask = q.has("lavamask");
+  const at = (q.get("at") ?? "").split(",").map(Number).filter((t) => Number.isFinite(t) && t > 0);
   const replayQ = q.get("replay");
   let replay: FftReplay | null = null;
   if (replayQ) {
@@ -414,7 +439,27 @@ async function run(): Promise<void> {
       // e então UM quadro. O Relevo depende só do sinal, então o shot dele
       // é o mesmo em toda rodada; cena com estado próprio integrado segue
       // de onde a medição parou.
-      if (replay) {
+      if (replay && at.length) {
+        // at=<s>,...: em cada instante, a cadeia do app desde o 1º evento e a
+        // cena DESENHANDO os últimos REPLAY_DRAW_S segundos com o dt gravado
+        // (cena com estado próprio, como o calor da Lava, chega aquecida).
+        for (const t of at) {
+          const sig = createGlSignal();
+          const raw = { low: 0, mid: 0, high: 0 };
+          let secs = 0;
+          for (let i = 0; i < replay.n && secs < t; i++) {
+            raw.low = replay.v[3 * i];
+            raw.mid = replay.v[3 * i + 1];
+            raw.high = replay.v[3 * i + 2];
+            stepGlSignal(sig, replay.dt[i], true, raw, cfg);
+            secs += replay.dt[i];
+            if (secs >= t - REPLAY_DRAW_S) engine.frame(sig, replay.dt[i]);
+          }
+          r.glError = r.glError || gl.getError();
+          r.lit = +litFraction(gl, full).toFixed(4);
+          if (shots) await postShot(`replay-t${Math.round(t)}-${shot}`, full);
+        }
+      } else if (replay) {
         // Um quadro por instante pior; cópia do sinal (o frame não o
         // altera, mas a cena lê o objeto: cópia deixa o de referência limpo).
         for (const x of instants) {
@@ -427,17 +472,43 @@ async function run(): Promise<void> {
         const shotSim = createSim();
         const shotSig = createGlSignal();
         for (let t = 0; t < SHOT_T; t += DT) stepGlSignal(shotSig, DT, true, stepSim(shotSim, DT), DEFAULT_GL_CFG);
+        // Máscara da Lava do MESMO quadro: redesenha com o mesmo sinal (relógio
+        // parado, a cera não anda) com a máscara ligada.
+        const maskShot = async (name: string) => {
+          if (!lavaMask || key !== "lava") return;
+          setLavaDebugMask(true);
+          engine.frame(shotSig, DT);
+          litFraction(gl, full);
+          await postShot(name.replace(/\.png$/, "-mask.png"), full);
+          setLavaDebugMask(false);
+        };
         // settle=<s>: cena com estado próprio (ondas do kick, giro) ganha
         // esses segundos DESENHANDO antes da foto, com o sinal já aquecido.
-        for (let t = 0; t < settle; t += DT) {
+        const frames = Math.round(settle / DT);
+        let next = every > 0 ? from : Infinity;
+        let nShot = 0;
+        for (let f = 1; f <= frames; f++) {
           stepGlSignal(shotSig, DT, true, stepSim(shotSim, DT), DEFAULT_GL_CFG);
           engine.frame(shotSig, DT);
+          if (shots && f * DT >= next - 1e-6) {
+            litFraction(gl, full);
+            // every < 1 s (quadros de vídeo): numera em sequência; senão, o segundo
+            const name = shot.replace(
+              /\.png$/,
+              every < 1 ? `-f${String(nShot++).padStart(4, "0")}.png` : `-t${next.toFixed(0).padStart(2, "0")}.png`,
+            );
+            await postShot(name, full);
+            await maskShot(name);
+            next += every;
+          }
         }
         engine.frame(shotSig, DT);
         r.glError = gl.getError();
         r.lit = +litFraction(gl, full).toFixed(4);
         if (shots) await postShot(shot, full);
+        if (shots) await maskShot(shot);
       }
+      if (key === "lava") r.note = `campo ${lavaFieldFormat() ?? "?"}`;
       log(`  ${r.ms} ms (min ${r.min}, max ${r.max}) · saída ${r.out} · acesos ${(r.lit * 100).toFixed(1)}%`);
     } catch (e) {
       r.error = e instanceof Error ? e.message : String(e);
@@ -445,6 +516,8 @@ async function run(): Promise<void> {
     }
   }
   setGlReliefOverride(null);
+  setLavaKickProbe(null);
+  setLavaDebugMask(false);
   engine.dispose();
   await finish(out);
 }
