@@ -43,6 +43,11 @@ dependencies {
     implementation("androidx.core:core-ktx:1.9.0")
     implementation("androidx.appcompat:appcompat:1.6.0")
     implementation("com.google.android.material:material:1.7.0")
+    // ProcessLifecycleOwner para a porta de visibilidade (UiGateLifecycle). O
+    // app ja embute a lifecycle-process (o Tauri a declara no modulo app, hoje
+    // 2.10.0) e a versao maior vence na montagem; aqui basta uma que o Kotlin
+    // 1.9 do projeto gerado compile.
+    implementation("androidx.lifecycle:lifecycle-process:2.6.2")
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
     testImplementation("junit:junit:4.13.2")

@@ -114,7 +114,14 @@ def model_ma(meta):
         ta, tb = float(a.split()[0]), float(b.split()[0])
 
         def field(text, name):
-            # o primeiro `nome=` é o total do app (os outros são por estado: fg, bg, fgs)
+            # O sistema imprime 3 algarismos. O total (`cpu=136`) arredonda em 1 mAh
+            # quando passa de 100; as parcelas por estado (`cpu:fg=`, `cpu:bg=`,
+            # `cpu:fgs=`, `cpu:cached=`) são menores e guardam mais casas: somá-las dá
+            # a diferença mais fina. Sem parcelas, vale o total.
+            text = text.split("(on battery")[0]
+            parts = re.findall(rf"\b{name}:\w+=([\d.]+)", text)
+            if parts:
+                return sum(map(float, parts))
             m = re.search(rf"\b{name}=([\d.]+)", text)
             return float(m[1]) if m else 0.0
 

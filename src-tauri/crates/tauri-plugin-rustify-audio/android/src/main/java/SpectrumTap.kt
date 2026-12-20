@@ -2,6 +2,7 @@ package app.tauri.rustifyaudio
 
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
@@ -91,7 +92,8 @@ class SpectrumTap : BaseAudioProcessor() {
 
         // Copia pra analise ANTES de consumir o buffer no passthrough. A view
         // de shorts nao mexe na posicao do buffer original.
-        val step = duty.onAudio(System.currentTimeMillis(), SpectrumBus.wanted)
+        // Relogio monotonico: ajuste do relogio de parede nao pode fingir audio fresco.
+        val step = duty.onAudio(SystemClock.elapsedRealtime(), SpectrumBus.wanted)
         if (step and SpectrumDuty.CAPTURE != 0) {
             if (step and SpectrumDuty.RESET != 0) ring.clear()
             ring.write(inputBuffer.asShortBuffer())
@@ -117,12 +119,16 @@ class SpectrumTap : BaseAudioProcessor() {
         override fun run() {
             // Sem ninguem para ver ou sem audio fresco: para. O proximo bloco
             // de audio rearma (queueInput).
-            if (!duty.onTick(System.currentTimeMillis(), SpectrumBus.wanted)) return
+            if (!duty.onTick(SystemClock.elapsedRealtime(), SpectrumBus.wanted)) return
             val h = handler
             if (h == null) {
                 duty.disarm()
                 return
             }
+            // Tique de um worker que o onReset ja trocou: morre aqui, sem
+            // desarmar (o tique do worker novo e dono da vez). Evita duas
+            // cadeias de tique e dois leitores no anel.
+            if (h.looper.thread !== Thread.currentThread()) return
             h.postDelayed(this, HOP_MS)
 
             // Anel ainda enchendo (logo depois de uma lacuna): proximo tique.

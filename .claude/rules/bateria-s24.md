@@ -23,7 +23,7 @@ do mini) segurava ~175 mA sozinha.
 - **Tudo que anima em laço no celular pede quadro a `frames`** (`src/mobile/frameClock.ts`,
   teto `MOBILE_FPS` = 60): o motor WebGL recebe `raf: frames.request` / `caf: frames.cancel`
   (`GlBg.tsx`), o fundo 2D e o medidor do mini (`Dock.tsx`, `stepVu`) chamam direto. Quem
-  está parado não pede quadro.
+  está parado não pede quadro. Um callback que estoura não cala os outros do mesmo quadro.
 - **Movimento contínuo é pintado por JS dentro desse relógio.** Transição de CSS fica para
   mudança de estado que termina (abrir, fechar, trocar de tela). `styles.test.ts` trava:
   `.vu i` sem `transition`, nenhum `infinite` no CSS do celular.
@@ -36,8 +36,11 @@ do mini) segurava ~175 mA sozinha.
   `state_changed`, `track_changed` e o atualizador saem sempre. Evento novo que só serve
   para pintar entra em `UiGate.shouldDeliver`. A página se re-sincroniza por `get_state`
   no `visibilitychange` e no `focus` (`store.ts`).
-- Os avisos `onStop`/`onResume` que o plugin recebe são do PROCESSO (`ProcessLifecycleOwner`
-  no `TauriActivity` gerado; o stop chega ~700 ms depois). `onRestart` é da Activity.
+- **`Plugin.onStop`/`onResume`/`onPause` não chegam no Tauri 2.11.6**: o `TauriActivity`
+  gerado define o `TauriLifecycleObserver` e ninguém o registra (só `onRestart` é
+  entregue). Quem precisa de ciclo de vida no plugin registra observador próprio em
+  `ProcessLifecycleOwner`, na thread principal, como o `UiGateLifecycle` (`UiGate.kt`).
+  O `PendingConfirm` do atualizador ainda depende do `onResume` que não chega.
 - `SpectrumDuty` + `PcmRing`: o espectro só trabalha com alguém para ver e áudio chegando;
   a linha de áudio faz cópia em bloco e a mistura para mono roda na thread do espectro.
 - O widget da tela inicial (outro branch) ouve o player direto, fora dessa porta.

@@ -32,9 +32,10 @@
 export const MOBILE_FPS = 60;
 
 /** Folga sobre o intervalo alvo. O rAF chega em múltiplos do vsync; com
-    0,9 o limiar cai ENTRE dois vsyncs em telas de 60, 90 e 120 Hz para
-    os tetos de 30 e 60 (com 0,75 o de 30 a 120 Hz caía em cima do
-    terceiro vsync e a conta em ponto flutuante decidia). */
+    0,9 o limiar cai ENTRE dois vsyncs em telas de 60 e 120 Hz para os
+    tetos de 30 e 60 (com 0,75 o de 30 a 120 Hz caía em cima do terceiro
+    vsync e a conta em ponto flutuante decidia). Tela de 90 Hz não divide
+    por 60: ali o teto de 60 entrega 45 (um quadro a cada dois vsyncs). */
 const SLACK = 0.9;
 
 type FrameCallback = (nowMs: number) => void;
@@ -52,12 +53,23 @@ export interface FrameClockOptions {
   fps: () => number;
   raf?: (cb: FrameRequestCallback) => number;
   caf?: (id: number) => void;
+  /** Destino do erro de um callback. Padrão: relançar fora do quadro,
+      como o navegador faz com um callback de rAF que estoura. */
+  report?: (error: unknown) => void;
 }
 
 export function createFrameClock(o: FrameClockOptions): FrameClock {
   const raf = o.raf ?? ((cb: FrameRequestCallback) => requestAnimationFrame(cb));
   const caf = o.caf ?? ((id: number) => cancelAnimationFrame(id));
+  const report =
+    o.report ??
+    ((error: unknown) =>
+      queueMicrotask(() => {
+        throw error;
+      }));
   let waiting = new Map<number, FrameCallback>();
+  /** O lote do quadro em curso: `cancel` também tira daqui. */
+  let running: Map<number, FrameCallback> | null = null;
   let nextId = 1;
   let handle = 0;
   let last = Number.NEGATIVE_INFINITY;
@@ -69,9 +81,19 @@ export function createFrameClock(o: FrameClockOptions): FrameClock {
     const interval = fps > 0 && Number.isFinite(fps) ? 1000 / fps : 0;
     if (nowMs - last >= interval * SLACK) {
       last = nowMs;
-      const run = waiting;
+      running = waiting;
       waiting = new Map();
-      for (const cb of run.values()) cb(nowMs);
+      // Um callback isolado do outro: o fundo que estoura não pode calar o
+      // medidor (nem o contrário). Entrada cancelada durante o quadro sai do
+      // Map e a iteração a pula.
+      for (const cb of running.values()) {
+        try {
+          cb(nowMs);
+        } catch (error) {
+          report(error);
+        }
+      }
+      running = null;
     }
     // Quem pediu o próximo quadro de dentro do próprio já rearmou o rAF.
     if (waiting.size > 0 && handle === 0) handle = raf(pump);
@@ -86,6 +108,7 @@ export function createFrameClock(o: FrameClockOptions): FrameClock {
     },
     cancel(id) {
       waiting.delete(id);
+      running?.delete(id);
       if (waiting.size === 0 && handle !== 0) {
         caf(handle);
         handle = 0;

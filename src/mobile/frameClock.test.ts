@@ -155,4 +155,46 @@ describe("createFrameClock", () => {
     v.tick(12);
     expect(l.frames()).toBe(12);
   });
+  it("um consumidor que estoura não leva o vizinho junto", () => {
+    // Fundo e medidor andam no mesmo quadro: com o rAF do navegador cada
+    // callback é isolado, e aqui tem de ser igual. O erro não some: é
+    // relançado fora do quadro.
+    const v = fakeVsync(HZ60);
+    const thrown: unknown[] = [];
+    const clock = createFrameClock({
+      fps: () => 60,
+      raf: v.raf,
+      caf: v.caf,
+      report: (e) => thrown.push(e),
+    });
+    const boom = new Error("cena quebrou");
+    let vizinho = 0;
+    clock.request(() => {
+      throw boom;
+    });
+    const loop = () => {
+      vizinho++;
+      clock.request(loop);
+    };
+    clock.request(loop);
+    v.tick(3);
+    expect(vizinho).toBe(3);
+    expect(thrown).toEqual([boom]);
+  });
+
+  it("cancelar durante o quadro tira o callback que ainda não rodou", () => {
+    // Um consumidor desmonta o outro no meio do quadro (o cleanup chama
+    // cancel): o desmontado não pode rodar nem se rearmar.
+    const v = fakeVsync(HZ60);
+    const clock = createFrameClock({ fps: () => 60, raf: v.raf, caf: v.caf });
+    let rodouDesmontado = 0;
+    let idB = 0;
+    clock.request(() => clock.cancel(idB));
+    idB = clock.request(() => {
+      rodouDesmontado++;
+    });
+    v.tick(2);
+    expect(rodouDesmontado).toBe(0);
+    expect(v.pending()).toBe(0);
+  });
 });

@@ -1,5 +1,11 @@
 package app.tauri.rustifyaudio
 
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import java.util.concurrent.atomic.AtomicBoolean
+
 /** Nome do evento das bandas do [SpectrumTap] no canal do plugin. */
 internal const val EVENT_FFT = "fft"
 
@@ -22,10 +28,9 @@ internal const val EVENT_FFT = "fft"
  */
 object UiGate {
     /**
-     * A interface esta a vista? Quem escreve e o [AudioPlugin], pelos avisos
-     * de ciclo de vida do Tauri (que sao do PROCESSO: `onStop` chega ~700 ms
-     * depois que a ultima Activity some). Nasce `true`: errar para o lado de
-     * entregar so custa bateria; errar para o outro congelaria a tela.
+     * A interface esta a vista? Quem escreve e o [UiGateLifecycle]. Nasce
+     * `true`: errar para o lado de entregar so custa bateria; errar para o
+     * outro congelaria a tela.
      */
     @Volatile
     var visible: Boolean = true
@@ -33,4 +38,43 @@ object UiGate {
     /** O evento deve sair para o WebView agora? */
     fun shouldDeliver(event: String, uiVisible: Boolean): Boolean =
         uiVisible || (event != AudioService.EVENT_POSITION && event != EVENT_FFT)
+}
+
+/**
+ * Abre e fecha a [UiGate] pelo ciclo de vida do PROCESSO.
+ *
+ * Por que observador proprio: os avisos `onStop`/`onResume` de
+ * `app.tauri.plugin.Plugin` nao chegam no Tauri 2.11.6. O `TauriActivity`
+ * gerado define o `TauriLifecycleObserver` que os repassaria, mas ninguem o
+ * registra (so o `onRestart`, que vem da Activity, e entregue). Achado na
+ * revisao de 20/12/2026, antes de qualquer APK: sem isto a porta nunca fecharia.
+ *
+ * Por que do processo e nao da Activity: nao depende de qual instancia da
+ * Activity esta viva e so para quando NENHUMA esta a vista, ~700 ms depois da
+ * ultima sumir. Pausa sem sumir (dialogo do sistema por cima,
+ * multi-janela) nao fecha.
+ */
+object UiGateLifecycle : DefaultLifecycleObserver {
+    private val installed = AtomicBoolean(false)
+
+    override fun onStart(owner: LifecycleOwner) {
+        UiGate.visible = true
+    }
+
+    override fun onStop(owner: LifecycleOwner) {
+        UiGate.visible = false
+    }
+
+    /**
+     * Registra uma vez por processo. Chamar da thread principal (o registro de
+     * observador exige). O estado atual e lido antes: o reenvio de eventos do
+     * `addObserver` so abre a porta, e um processo que ja esta parado precisa
+     * nascer com ela fechada.
+     */
+    fun install() {
+        if (!installed.compareAndSet(false, true)) return
+        val lifecycle = ProcessLifecycleOwner.get().lifecycle
+        UiGate.visible = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        lifecycle.addObserver(this)
+    }
 }

@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.net.Uri
 import android.os.Build
 import android.webkit.WebView
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -150,11 +149,10 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity), PlaybackBu
     private val pending = ArrayDeque<PendingOp>()
 
     override fun load(webView: WebView) {
-        // O plugin e registrado depois do primeiro resume (a partir da thread
-        // Rust), entao a porta nasce do lifecycle REAL, nao de um aviso que ja
-        // passou. Sem como saber: aberta.
-        UiGate.visible = (activity as? LifecycleOwner)?.lifecycle?.currentState
-            ?.isAtLeast(Lifecycle.State.STARTED) ?: true
+        // A porta de visibilidade tem observador proprio (os avisos onStop/
+        // onResume do Tauri nao chegam, ver UiGateLifecycle). load() vem da
+        // thread Rust e o registro exige a principal.
+        activity.runOnUiThread { UiGateLifecycle.install() }
         PlaybackBus.sink = this
         SpectrumBus.sink = this
         UpdaterBus.sink = this
@@ -184,23 +182,8 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity), PlaybackBu
     override fun isResumed(): Boolean =
         (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
 
-    /**
-     * A interface saiu de vista (tela apagada, outro app na frente): fecha a
-     * [UiGate]. O aviso e do PROCESSO (ProcessLifecycleOwner, no TauriActivity
-     * gerado) e chega ~700 ms depois que a Activity some.
-     */
-    override fun onStop() {
-        UiGate.visible = false
-    }
-
-    /** Voltando do stop: abre a porta antes do WebView acordar e re-sincronizar. */
-    override fun onRestart(activity: AppCompatActivity) {
-        UiGate.visible = true
-    }
-
     /** Confirmação que chegou com o app invisível: dispara agora, visível. */
     override fun onResume() {
-        UiGate.visible = true
         val confirm = PendingConfirm.intent ?: return
         PendingConfirm.intent = null
         UpdateInstallReceiver.launchConfirm(activity, confirm)
