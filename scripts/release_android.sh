@@ -54,6 +54,17 @@ if [[ "$PUBLISH_ONLY" == "1" ]]; then
     echo "[android] --publish-only: manifest ($MVER/$MSHA) nao bate com o APK ($VERSION/$SHA)"; exit 1
   fi
 else
+# Mesma trava do release.sh: a minor do tauri-cli tem de ser a do crate `tauri`
+# do Cargo.lock (no Android o CLI também gera e dirige o projeto Gradle).
+CLI_VER="$(cargo tauri --version 2>/dev/null | awk '{print $2}' || true)"
+CRATE_VER="$(awk '/^name = "tauri"$/{getline; gsub(/version = |"/,""); print; exit}' src-tauri/Cargo.lock)"
+if [[ -z "$CLI_VER" || "${CLI_VER%.*}" != "${CRATE_VER%.*}" ]]; then
+  echo "[android] tauri-cli '${CLI_VER}' não é da mesma minor do crate tauri ${CRATE_VER} (Cargo.lock) — release abortado"
+  echo "[android] ponha na frente do PATH a pasta bin de um tauri-cli da minor certa (ver CLAUDE.md, ambiente de build)"
+  exit 1
+fi
+echo "[android] tauri-cli ${CLI_VER}, crate tauri ${CRATE_VER}"
+
 # Gate DE FATO do export de capas/manifest (CMR-212): o release e seguido do
 # `export_manifest.py --deploy`, e um job de capas quebrado so apareceria na
 # cmr-auto. Falha aqui aborta antes de gastar o build.

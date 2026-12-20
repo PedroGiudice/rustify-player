@@ -19,6 +19,18 @@ COMMIT="$(git rev-parse --short HEAD)"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 NOTES="v${VERSION}  ·  Branch: $BRANCH  ·  Commit: $COMMIT  ·  $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
+# A ferramenta de build tem de ser da mesma minor do crate `tauri` travado no
+# Cargo.lock. Em 20/12/2026 o cargo-tauri global da VM foi trocado para a 2.13
+# com main em 2.11 e nada avisava: o release sairia com outra ferramenta.
+CLI_VER="$(cargo tauri --version 2>/dev/null | awk '{print $2}' || true)"
+CRATE_VER="$(awk '/^name = "tauri"$/{getline; gsub(/version = |"/,""); print; exit}' src-tauri/Cargo.lock)"
+if [[ -z "$CLI_VER" || "${CLI_VER%.*}" != "${CRATE_VER%.*}" ]]; then
+  echo "[release] tauri-cli '${CLI_VER}' não é da mesma minor do crate tauri ${CRATE_VER} (Cargo.lock) — release abortado"
+  echo "[release] ponha na frente do PATH a pasta bin de um tauri-cli da minor certa (ver CLAUDE.md, ambiente de build)"
+  exit 1
+fi
+echo "[release] tauri-cli ${CLI_VER}, crate tauri ${CRATE_VER}"
+
 # Write the build metadata into a file the .deb bundles to /usr/share, so
 # the installed app can report which commit it is (matches the format used
 # by rustify-update's remote latest_version: "0.2.0 · <sha>"). Must exist

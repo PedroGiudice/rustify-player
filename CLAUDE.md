@@ -44,7 +44,26 @@ código:
 - `libgstreamer-plugins-bad1.0-dev` (apt): traz o `gstreamer-play-1.0.pc`.
   Sem ele o `audio-engine` não compila, nem os testes.
 - `cargo tauri` = tauri-cli **2.11.5** (`cargo install tauri-cli --version
-  "=2.11.5" --locked`), mesma minor do crate `tauri` 2.11.
+  "=2.11.5" --locked`), mesma minor do crate `tauri` 2.11. O crate está travado
+  em **2.11.6** no `Cargo.lock` desde 20/12/2026 (a 2.11.0 tinha dois avisos de
+  segurança: GHSA-7gmj-67g7-phm9 e GHSA-w28w-mhc8-qvjv); o `Cargo.toml` pede só
+  `"2"`, então quem manda é o lock (`cargo update -p tauri --precise <versão>`).
+- Os dois scripts de release abortam se a minor do `cargo tauri` não for a do
+  crate `tauri` do `Cargo.lock`. Motivo (20/12/2026): a sessão do upgrade para a
+  2.13 trocou o `cargo-tauri` global para a 2.13.1 com `main` em 2.11, sem
+  aviso. Enquanto `main` for 2.11, a 2.11.5 fica em
+  `~/.local/share/tauri-cli-2.11.5/bin`; publicar com
+  `PATH=$HOME/.local/share/tauri-cli-2.11.5/bin:$PATH ./scripts/release.sh`
+  (idem o `release_android.sh`).
+- Rust da VM: **1.100.1** desde 19/12/2026 (o repo não fixa versão; outra sessão
+  atualizou). O workspace declara `rust-version = "1.78"`: API do `std` mais
+  nova que isso não entra sem subir esse número (caso real: o 1.100 deprecou
+  `fetch_update` e o substituto `try_update` não existe no 1.78; o contador do
+  espectro em `desktop.rs` virou laço de compare-exchange).
+- Worktree novo (`.claude/worktrees/*`) não traz o que o git ignora: `npm ci` e
+  copiar do checkout principal `src-tauri/binaries/` e
+  `src-tauri/crates/audio-engine/tests/fixtures/`. Sem as fixtures, 17 testes de
+  `slsk::*` caem com "No such file or directory" e parecem regressão.
 - Android: JDK 17 (`openjdk-17-jdk-headless`); SDK em `~/Android/Sdk` com
   `platform-tools`, `platforms;android-36`, `build-tools;36.1.0` (o AGP
   baixa a `35.0.0` sozinho) e `ndk;27.0.12077973`; `rustup target add
