@@ -223,6 +223,38 @@ pub struct LikeResult {
     pub seq: i64,
 }
 
+/// Pedido de `widget_set_liked`: o conjunto INTEIRO de faixas curtidas (ids
+/// como string: u64 do acervo estoura 2^53 no JS).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetSetLikedRequest {
+    pub ids: Vec<String>,
+    /// Maior `at` das curtidas pendentes que a tela ja aplicou; o Kotlin so
+    /// esquece as pendentes ate esse carimbo. 0 = nao confirma nada.
+    #[serde(default)]
+    pub ack_at: i64,
+}
+
+/// Curtida feita no widget da tela inicial que a tela do app ainda nao viu.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetLike {
+    pub track_id: String,
+    pub liked: bool,
+    /// Epoch em segundos.
+    pub at: i64,
+}
+
+/// Resposta de `widget_take_pending`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetPending {
+    #[serde(default)]
+    pub open_now_playing: bool,
+    #[serde(default)]
+    pub likes: Vec<WidgetLike>,
+}
+
 /// Pedido de `updater_check`. `manifest_url` só existe para teste; `None`
 /// usa a URL fixa do release `dev` (definida no Kotlin).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -456,6 +488,21 @@ mod tests {
     fn set_like_request_serializa_em_camel_case() {
         let req = SetLikeRequest { track_id: "7".into(), liked: true };
         assert_eq!(serde_json::to_string(&req).unwrap(), r#"{"trackId":"7","liked":true}"#);
+    }
+
+    /// Forma que o `widgetTakePending` do Kotlin devolve; o id u64 maximo
+    /// atravessa como string.
+    #[test]
+    fn widget_pending_le_a_resposta_do_kotlin() {
+        let wire = r#"{"openNowPlaying":true,"likes":[{"trackId":"18446744073709551615","liked":false,"at":1766275200}]}"#;
+        let p: WidgetPending = serde_json::from_str(wire).unwrap();
+        assert!(p.open_now_playing);
+        assert_eq!(
+            p.likes,
+            vec![WidgetLike { track_id: "18446744073709551615".into(), liked: false, at: 1_766_275_200 }]
+        );
+        let vazio: WidgetPending = serde_json::from_str("{}").unwrap();
+        assert!(!vazio.open_now_playing && vazio.likes.is_empty());
     }
 
     #[test]

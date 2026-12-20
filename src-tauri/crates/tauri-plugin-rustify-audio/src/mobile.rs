@@ -131,6 +131,14 @@ impl<R: Runtime> RustifyAudio<R> {
         self.call("setLike", request).await
     }
 
+    pub async fn widget_set_liked(&self, request: WidgetSetLikedRequest) -> crate::Result<()> {
+        self.call_unit("widgetSetLiked", request).await
+    }
+
+    pub async fn widget_take_pending(&self) -> crate::Result<WidgetPending> {
+        self.call("widgetTakePending", EmptyArgs {}).await
+    }
+
     pub async fn register_listener(
         &self,
         event: String,

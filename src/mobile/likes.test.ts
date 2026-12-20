@@ -8,7 +8,13 @@
    ============================================================ */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { effectiveLiked, loadOverrides, pruneOverrides, saveOverrides } from "./likes";
+import {
+  effectiveLiked,
+  loadOverrides,
+  mergeWidgetLikes,
+  pruneOverrides,
+  saveOverrides,
+} from "./likes";
 import type { Track } from "./types";
 
 const KEY = "kv-mobile-likes";
@@ -134,5 +140,31 @@ describe("loadOverrides / saveOverrides", () => {
     const o = { "18446744073709551615": { liked: true, at: 10 }, "7": { liked: false, at: 11 } };
     saveOverrides(o);
     expect(loadOverrides()).toEqual(o);
+  });
+});
+
+describe("mergeWidgetLikes (curtida feita no widget da tela inicial)", () => {
+  it("gesto do widget vira override quando é mais novo que o local", () => {
+    const out = mergeWidgetLikes({ a: { liked: true, at: 100 } }, [
+      { trackId: "a", liked: false, at: 150 },
+      { trackId: "b", liked: true, at: 120 },
+    ]);
+    expect(out).toEqual({ a: { liked: false, at: 150 }, b: { liked: true, at: 120 } });
+  });
+
+  it("gesto local mais novo que o do widget fica", () => {
+    const before = { a: { liked: true, at: 200 } };
+    expect(mergeWidgetLikes(before, [{ trackId: "a", liked: false, at: 150 }])).toBe(before);
+  });
+
+  it("sem pendência devolve o mesmo objeto (não regrava o storage)", () => {
+    const before = { a: { liked: true, at: 200 } };
+    expect(mergeWidgetLikes(before, [])).toBe(before);
+  });
+
+  it("ignora entrada malformada vinda do nativo", () => {
+    const before = {};
+    const lixo = [{ trackId: "", liked: true, at: 5 }, { trackId: "x", liked: true, at: Number.NaN }];
+    expect(mergeWidgetLikes(before, lixo)).toBe(before);
   });
 });

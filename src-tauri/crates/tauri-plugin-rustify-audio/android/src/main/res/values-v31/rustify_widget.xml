@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: o raio e do sistema (o launcher corta o widget nele). -->
+    <dimen name="rustify_widget_radius">@android:dimen/system_app_widget_background_radius</dimen>
+</resources>

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-widget-take-pending"
+description = "Enables the widget_take_pending command without any pre-configured scope."
+commands.allow = ["widget_take_pending"]
+
+[[permission]]
+identifier = "deny-widget-take-pending"
+description = "Denies the widget_take_pending command without any pre-configured scope."
+commands.deny = ["widget_take_pending"]

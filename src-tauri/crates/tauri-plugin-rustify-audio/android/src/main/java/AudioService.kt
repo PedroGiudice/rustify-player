@@ -100,6 +100,8 @@ class AudioService : MediaSessionService() {
             builder.setSessionActivity(sessionActivity)
         }
         session = builder.build()
+        // Widget da tela inicial: passa a seguir este player (WidgetBridge.kt).
+        WidgetBridge.attach(this, exo)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -107,6 +109,8 @@ class AudioService : MediaSessionService() {
     override fun onDestroy() {
         handler.removeCallbacks(tick)
         ticking = false
+        // antes de soltar o player: o widget guarda a ultima faixa
+        WidgetBridge.detach(this)
 
         // Ultima chance de nao perder a faixa que estava no ar.
         val exo = player

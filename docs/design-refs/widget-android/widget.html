@@ -1,0 +1,96 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8">
+<style>
+@font-face{font-family:Inter;font-weight:400;src:url(../../../node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2)}
+@font-face{font-family:Inter;font-weight:500;src:url(../../../node_modules/@fontsource/inter/files/inter-latin-500-normal.woff2)}
+@font-face{font-family:Inter;font-weight:600;src:url(../../../node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2)}
+@font-face{font-family:Fraunces;font-weight:600;src:url(../../../node_modules/@fontsource/fraunces/files/fraunces-latin-600-normal.woff2)}
+:root{--s-lowest:#050505;--s-low:#111;--s-c:#161616;--t1:#f0f0f0;--t2:#b8b8b8;--t3:#808080;--div:rgba(255,255,255,.08);--accent:#997081;
+  --ui:Inter,system-ui,sans-serif;--disp:Fraunces,Georgia,serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#1b1b1d;font-family:var(--ui);color:var(--t1);-webkit-font-smoothing:antialiased}
+.phone{width:411px;height:891px;position:relative;overflow:hidden;
+  background:radial-gradient(120% 70% at 20% 0%,#39424d 0%,#20262d 45%,#0d0f12 100%)}
+.status{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:13px;font-weight:600;color:#e8e8e8}
+.slot{margin:0 auto;width:358px}
+.lbl{font-size:11px;color:#9aa3ad;margin:14px 0 6px 26px;letter-spacing:.02em}
+/* canvas de terceiros: o One UI desenha em 430 dp e reduz a 0,8333 */
+.w{width:429.7px;zoom:.8333;background:var(--s-low);border:1px solid var(--div);border-radius:26px;overflow:hidden;position:relative}
+.w.h2{height:233px;padding:16px;display:flex;flex-direction:column;justify-content:space-between}
+.w.h1{height:103px;padding:12px;display:flex;align-items:center;gap:12px}
+.cov{border-radius:12px;background-size:cover;background-position:center;flex:none;border:1px solid var(--div);display:grid;place-items:center;color:#6e6e6e;background-color:var(--s-c)}
+.h2 .cov{width:118px;height:118px}.h1 .cov{width:79px;height:79px;border-radius:10px}
+.top{display:flex;gap:14px;align-items:flex-start}
+.info{min-width:0;flex:1}
+.tt{font-family:var(--disp);font-weight:600;letter-spacing:-.01em;line-height:1.2;color:var(--t1);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.ts{color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.h2 .tt{font-size:calc(var(--k,1)*var(--t16))}.h2 .ts{font-size:var(--t13);margin-top:5px}
+.h1 .tt{font-size:var(--t14)}.h1 .ts{font-size:var(--t12);margin-top:2px}
+.f15{--t16:23px;--t14:22px;--t13:20px;--t12:18px}
+.f10{--t16:16px;--t14:14px;--t13:13px;--t12:12px}
+.row{display:flex;align-items:center;justify-content:space-between}
+.mid{display:flex;align-items:center;gap:22px}
+.b{width:48px;height:48px;display:grid;place-items:center;color:var(--t2);flex:none}
+.b svg{width:24px;height:24px}
+.fab{width:60px;height:60px;border-radius:999px;background:var(--t1);color:var(--s-lowest);display:grid;place-items:center;flex:none}
+.h1 .fab{width:52px;height:52px}
+.fab svg{width:24px;height:24px}
+.b.on{color:var(--accent)}.b.off{opacity:.3}
+.ghost{width:48px}
+.icons{display:grid;grid-template-columns:repeat(4,1fr);width:358px;margin:26px auto 0;row-gap:22px}
+.ic{width:56px;height:56px;border-radius:17px;background:rgba(255,255,255,.13);margin:0 auto}
+.dock{position:absolute;bottom:26px;left:0;right:0}
+.sheet{padding:26px 26px 30px;width:932px;display:grid;grid-template-columns:1fr 1fr;gap:26px 30px;background:radial-gradient(120% 70% at 20% 0%,#39424d 0%,#20262d 45%,#0d0f12 100%)}
+.sheet h3{font:500 13px var(--ui);color:#c9d0d8;margin-bottom:8px}
+.sheet p{font:400 11.5px/1.4 var(--ui);color:#96a0ab;margin-top:7px;max-width:358px}
+</style>
+<body><div id="root"></div>
+<script>
+const S='viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
+const I={
+ play:`<svg ${S}><path d="M7 4v16l14-8z" fill="currentColor" stroke="none"/></svg>`,
+ pause:`<svg ${S}><rect x="6" y="4" width="4" height="16" fill="currentColor" stroke="none"/><rect x="14" y="4" width="4" height="16" fill="currentColor" stroke="none"/></svg>`,
+ next:`<svg ${S}><path d="M18 4v16M4 4l12 8-12 8z" fill="currentColor"/></svg>`,
+ prev:`<svg ${S}><path d="M6 4v16M20 4 8 12l12 8z" fill="currentColor"/></svg>`,
+ heart:`<svg ${S}><path d="M12 20S4 15.4 4 10.4A4.4 4.4 0 0 1 12 8a4.4 4.4 0 0 1 8 2.4C20 15.4 12 20 12 20z"/></svg>`,
+ heartF:`<svg ${S}><path d="M12 20S4 15.4 4 10.4A4.4 4.4 0 0 1 12 8a4.4 4.4 0 0 1 8 2.4C20 15.4 12 20 12 20z" fill="currentColor"/></svg>`,
+ disc:`<svg ${S} style="width:30px;height:30px"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/></svg>`};
+const T={
+ a:{t:'Deixa Se Envolver (Spring Love) [Dj GBR Remix]',s:'MC Kevin o Chris',c:'c1.jpg',acc:'#b98794'},
+ b:{t:'Achilles Last Stand (Remaster)',s:'Led Zeppelin',c:'c2.jpg',acc:'#c08a7e'},
+ c:{t:'Us And Them (2011 Remastered Version)',s:'Pink Floyd',c:'c3.jpg',acc:'#997081'},
+ d:{t:'DOLLAZ ON MY HEAD (feat. Young Thug)',s:'Gunna',c:'c4.jpg',acc:'#c48a99'},
+ e:{t:'Sem capa no arquivo',s:'Artista desconhecido',c:null,acc:'#997081'}};
+function w(size,o){const k=T[o.k];const f=o.f||'f15';
+ const cov=`<div class="cov" style="${k.c?`background-image:url(${k.c})`:''}">${k.c?'':I.disc}</div>`;
+ const info=`<div class="info"><div class="tt">${k.t}</div><div class="ts">${o.sub||k.s}</div></div>`;
+ const heart=`<div class="b ${o.liked?'on':''}">${o.liked?I.heartF:I.heart}</div>`;
+ const fab=`<div class="fab">${o.playing?I.pause:I.play}</div>`;
+ const dim=o.dead?'off':'';
+ if(size==2) return `<div class="w h2 ${f}" style="--accent:${k.acc}">
+   <div class="top">${cov}${info}</div>
+   <div class="row"><div class="ghost"></div><div class="mid"><div class="b ${dim}">${I.prev}</div>${fab}<div class="b ${dim}">${I.next}</div></div>${heart}</div></div>`;
+ return `<div class="w h1 ${f}" style="--accent:${k.acc}">${cov}${info}${fab}<div class="b ${dim}" style="margin-right:2px">${I.next}</div></div>`;}
+const q=new URLSearchParams(location.search).get('p')||'home';
+const root=document.getElementById('root');
+if(q=='home'){
+ root.innerHTML=`<div class="phone"><div class="status"><span>21:47</span><span>5G &nbsp;78%</span></div>
+  <div class="lbl">4 x 2</div><div class="slot">${w(2,{k:'a',playing:true,liked:true})}</div>
+  <div class="lbl">4 x 1</div><div class="slot">${w(1,{k:'a',playing:true,liked:true})}</div>
+  <div class="icons">${'<div class="ic"></div>'.repeat(8)}</div>
+  <div class="dock"><div class="icons" style="margin-top:0">${'<div class="ic"></div>'.repeat(4)}</div></div></div>`;
+ document.body.style.width='411px';
+}else{
+ const cell=(h,html,p)=>`<div><h3>${h}</h3>${html}<p>${p}</p></div>`;
+ root.innerHTML=`<div class="sheet">
+ ${cell('Pausado, não curtida',w(2,{k:'b'}),'O coração fica vazado e cinza; cheio e na cor da capa só quando a faixa é curtida.')}
+ ${cell('Capa escura',w(2,{k:'c',playing:true,liked:true}),'A capa tem contorno fino para não sumir no fundo.')}
+ ${cell('App fechado',w(2,{k:'d',dead:true,sub:'Abrir o Rustify'}),'Última faixa ouvida. Voltar e próxima ficam apagados; tocar e a capa abrem o app no Tocando agora. Curtir continua valendo, mesmo com o app fechado.')}
+ ${cell('Sem capa',w(2,{k:'e'}),'Disco no lugar da capa, como no app.')}
+ ${cell('Estreito, pausado',w(1,{k:'b'}),'No estreito ficam só tocar e próxima: com a sua fonte em 1,5, um terceiro botão cortava o título.')}
+ ${cell('Estreito, app fechado',w(1,{k:'d',dead:true,sub:'Abrir o Rustify'}),'')}
+ ${cell('Para comparar: fonte do sistema em 1',w(2,{k:'a',playing:true,liked:true,f:'f10'}),'O mesmo desenho num aparelho com a fonte padrão. No seu S24 vale a versão grande.')}
+ ${cell('Estreito, fonte em 1',w(1,{k:'a',playing:true,liked:true,f:'f10'}),'A confirmar no aparelho: a letra do título (a Fraunces do app). O Android não garante fonte própria em widget; se recusar, o título sai na fonte do sistema, no mesmo tamanho e lugar.')}
+ </div>`;
+ document.body.style.width='932px';
+}
+</script>

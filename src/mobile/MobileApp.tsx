@@ -42,8 +42,16 @@ import { Artist } from "./screens/Artist";
 import { Queue } from "./screens/Queue";
 import { Settings } from "./screens/Settings";
 import { Stations } from "./screens/Stations";
-import { baseRoute, bootRoute, isNpOpen, rememberScroll, restoreScroll, savedScroll } from "./nav";
-import { bootStore, current, pb } from "./store";
+import {
+  baseRoute,
+  bootRoute,
+  isNpOpen,
+  openNowPlaying,
+  rememberScroll,
+  restoreScroll,
+  savedScroll,
+} from "./nav";
+import { bootStore, current, pb, setWidgetOpenHandler } from "./store";
 import { Toast } from "./components/ui";
 import { applyAdaptiveColor } from "./adaptiveColor";
 import { applyBeatMode } from "./bg/beatSetting";
@@ -219,6 +227,8 @@ export function mountMobile() {
 
   // Depois do primeiro paint: initialize do plugin, biblioteca,
   // get_state e os listeners.
+  // Toque na capa do widget da tela inicial: abre no Tocando agora.
+  setWidgetOpenHandler(openNowPlaying);
   void bootStore();
   // Versão instalada + check de atualização com throttle (spec 2026-08-24).
   bootUpdater();

@@ -155,6 +155,28 @@ pub(crate) async fn set_like<R: Runtime>(
     audio(&app).set_like(SetLikeRequest { track_id, liked }).await
 }
 
+/// Widget da tela inicial: a tela manda o conjunto de ids curtidos, que e o
+/// que o coracao do widget consulta com o app fechado.
+#[tauri::command]
+pub(crate) async fn widget_set_liked<R: Runtime>(
+    app: AppHandle<R>,
+    ids: Vec<String>,
+    ack_at: Option<i64>,
+) -> crate::Result<()> {
+    audio(&app)
+        .widget_set_liked(WidgetSetLikedRequest { ids, ack_at: ack_at.unwrap_or(0) })
+        .await
+}
+
+/// Entrega e esvazia o que o widget fez com a tela dormindo: curtidas e o
+/// pedido de abrir no Tocando agora.
+#[tauri::command]
+pub(crate) async fn widget_take_pending<R: Runtime>(
+    app: AppHandle<R>,
+) -> crate::Result<WidgetPending> {
+    audio(&app).widget_take_pending().await
+}
+
 // `addPluginListener` / `PluginListener.unregister` do @tauri-apps/api batem
 // nestes dois commands; eles apenas repassam o Channel pro `trigger()` Kotlin.
 

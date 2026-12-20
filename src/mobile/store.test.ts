@@ -18,6 +18,8 @@ vi.mock("./ipc", () => ({
   playerGetQueue: vi.fn(async () => ({ items: [], index: 0 })),
   playerShuffleUpcoming: vi.fn(async () => ({ items: [], index: 0 })),
   playerSetLike: vi.fn(async () => ({ seq: 1 })),
+  widgetSetLiked: vi.fn(async () => undefined),
+  widgetTakePending: vi.fn(async () => ({ openNowPlaying: false, likes: [] })),
   continuityArm: vi.fn(async () => undefined),
   libRecentPlays: vi.fn(async () => []),
   libRescan: vi.fn(async () => 0),
@@ -48,8 +50,10 @@ import {
   reloadStations,
   rescan,
   shuffleFolder,
+  setWidgetOpenHandler,
   stations,
   stationsState,
+  syncWidget,
   shuffleList,
   showToast,
   shuffleUpcoming,
@@ -558,5 +562,64 @@ describe("stations — estado da carga (A64)", () => {
     await p;
     expect(stationsState()).toBe("ready");
     expect(stations().map((x) => x.id)).toEqual(["s1"]);
+  });
+});
+
+describe("widget da tela inicial", () => {
+  const lib = [
+    { id: "w1", title: "a", path: "/a", liked_at: 10, like_updated_at: 10 },
+    { id: "w2", title: "b", path: "/b", liked_at: null, like_updated_at: null },
+  ] as unknown as Track[];
+
+  beforeEach(async () => {
+    localStorage.clear();
+    (ipc.libListTracks as ReturnType<typeof vi.fn>).mockResolvedValue(lib);
+    await reloadLibrary();
+    (ipc.widgetSetLiked as ReturnType<typeof vi.fn>).mockClear();
+  });
+
+  it("curtida feita no widget chega ao coração do app e o conjunto volta ao nativo", async () => {
+    const at = Math.floor(Date.now() / 1000);
+    (ipc.widgetTakePending as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      openNowPlaying: false,
+      likes: [
+        { trackId: "w2", liked: true, at },
+        { trackId: "w1", liked: false, at },
+      ],
+    });
+    await syncWidget();
+    expect(isLiked(tracks().find((t) => t.id === "w2")!)).toBe(true);
+    expect(isLiked(tracks().find((t) => t.id === "w1")!)).toBe(false);
+    const call = (ipc.widgetSetLiked as ReturnType<typeof vi.fn>).mock.calls.at(-1);
+    expect(call?.[0]).toEqual(["w2"]);
+    // confirma ao nativo até onde aplicou: só então ele esquece o gesto
+    expect(call?.[1]).toBe(at);
+  });
+
+  it("toque na capa do widget abre o Tocando agora", async () => {
+    const open = vi.fn();
+    setWidgetOpenHandler(open);
+    (ipc.widgetTakePending as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      openNowPlaying: true,
+      likes: [],
+    });
+    await syncWidget();
+    expect(open).toHaveBeenCalledTimes(1);
+    await syncWidget();
+    expect(open).toHaveBeenCalledTimes(1);
+    setWidgetOpenHandler(null);
+  });
+
+  it("falha do nativo não derruba nada", async () => {
+    (ipc.widgetTakePending as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("x"));
+    await expect(syncWidget()).resolves.toBeUndefined();
+  });
+
+  it("acervo vazio não apaga as curtidas guardadas no nativo", async () => {
+    (ipc.libListTracks as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    await reloadLibrary();
+    (ipc.widgetSetLiked as ReturnType<typeof vi.fn>).mockClear();
+    await syncWidget();
+    expect(ipc.widgetSetLiked).not.toHaveBeenCalled();
   });
 });

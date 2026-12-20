@@ -19,6 +19,8 @@ const COMMANDS: &[&str] = &[
     "drain_events",
     "ack_events",
     "set_like",
+    "widget_set_liked",
+    "widget_take_pending",
     "register_listener",
     "remove_listener",
     "updater_check",
