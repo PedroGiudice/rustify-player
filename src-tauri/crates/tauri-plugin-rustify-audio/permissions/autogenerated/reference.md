@@ -23,6 +23,8 @@ os commands em permissoes separadas.
 - `allow-drain-events`
 - `allow-ack-events`
 - `allow-set-like`
+- `allow-widget-set-liked`
+- `allow-widget-take-pending`
 - `allow-register-listener`
 - `allow-remove-listener`
 - `allow-updater-check`
@@ -579,6 +581,58 @@ Enables the updater_install command without any pre-configured scope.
 <td>
 
 Denies the updater_install command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`rustify-audio:allow-widget-set-liked`
+
+</td>
+<td>
+
+Enables the widget_set_liked command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`rustify-audio:deny-widget-set-liked`
+
+</td>
+<td>
+
+Denies the widget_set_liked command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`rustify-audio:allow-widget-take-pending`
+
+</td>
+<td>
+
+Enables the widget_take_pending command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`rustify-audio:deny-widget-take-pending`
+
+</td>
+<td>
+
+Denies the widget_take_pending command without any pre-configured scope.
 
 </td>
 </tr>

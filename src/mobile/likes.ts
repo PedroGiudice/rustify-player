@@ -92,3 +92,26 @@ export function saveOverrides(overrides: LikeOverrides): void {
     // storage indisponível: o estado vive só na sessão
   }
 }
+
+/** Gesto de curtir feito no widget da tela inicial (vem do nativo). */
+export interface WidgetLike {
+  trackId: string;
+  liked: boolean;
+  /** Epoch em segundos, como o `at` do override. */
+  at: number;
+}
+
+/** Aplica os gestos do widget como overrides; o mais NOVO por faixa vence.
+ *  Nada a aplicar devolve o MESMO objeto (o chamador não regrava o storage). */
+export function mergeWidgetLikes(overrides: LikeOverrides, pending: WidgetLike[]): LikeOverrides {
+  let out = overrides;
+  for (const p of pending) {
+    if (!p || typeof p.trackId !== "string" || !p.trackId) continue;
+    if (typeof p.liked !== "boolean" || !Number.isFinite(p.at)) continue;
+    const mine = out[p.trackId];
+    if (mine && mine.at > p.at) continue;
+    if (out === overrides) out = { ...overrides };
+    out[p.trackId] = { liked: p.liked, at: p.at };
+  }
+  return out;
+}

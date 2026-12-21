@@ -28,6 +28,23 @@
         <receiver
             android:name="app.tauri.rustifyaudio.UpdateInstallReceiver"
             android:exported="false" />
+        <!-- Widget da tela inicial. exported=true e exigencia do sistema (e
+             ele quem manda o APPWIDGET_UPDATE); o provider nao aceita comando
+             nenhum. Os toques vao para o WidgetActionReceiver, nao exportado. -->
+        <receiver
+            android:name="app.tauri.rustifyaudio.RustifyWidgetProvider"
+            android:exported="true"
+            android:label="@string/rustify_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/rustify_widget_info" />
+        </receiver>
+        <receiver
+            android:name="app.tauri.rustifyaudio.WidgetActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

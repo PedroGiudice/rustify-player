@@ -24,6 +24,8 @@ permissions = [
   "allow-drain-events",
   "allow-ack-events",
   "allow-set-like",
+  "allow-widget-set-liked",
+  "allow-widget-take-pending",
   "allow-register-listener",
   "allow-remove-listener",
   "allow-updater-check",

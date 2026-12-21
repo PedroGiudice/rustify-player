@@ -151,6 +151,21 @@ export const playerSetLike = (trackId: string, liked: boolean) =>
   invoke<{ seq: number }>(cmd("set_like"), { trackId, liked });
 
 /**
+ * Widget da tela inicial. O coração do widget precisa saber o que está
+ * curtido com o app FECHADO: a tela manda o conjunto inteiro de ids curtidos
+ * (`widgetSetLiked`) e puxa o que o widget fez enquanto ela dormia
+ * (`widgetTakePending`: curtidas e o pedido de abrir no Tocando agora). As
+ * curtidas só saem do nativo quando o `ackAt` do `widgetSetLiked` as confirma.
+ */
+export const widgetSetLiked = (ids: string[], ackAt = 0) =>
+  invoke<void>(cmd("widget_set_liked"), { ids, ackAt });
+
+export const widgetTakePending = () =>
+  invoke<{ openNowPlaying: boolean; likes: { trackId: string; liked: boolean; at: number }[] }>(
+    cmd("widget_take_pending"),
+  );
+
+/**
  * Enfileira sem destruir a fila viva. O `mode` é resolvido no Kotlin contra o
  * índice do próprio player — a UI NUNCA calcula posição de fila, porque a fila
  * é nativa e avança sozinha (o índice do JS já pode estar velho na chegada).

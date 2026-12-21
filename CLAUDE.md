@@ -1293,6 +1293,27 @@ manual; sem re-rank de vibe (energy/valence nao exportados). Ver
   o like/play sumia pra sempre.
   ORDEM DE RELEASE: o .deb do desktop entra ANTES do APK, senao o
   receiver antigo grava like como play_event.
+- **Widget da tela inicial (20/12/2026, branch `claude/confident-tharp-3bc8a4`,
+  ainda não publicado nem instalado)**: `AppWidgetProvider` + `RemoteViews`
+  dentro do plugin (`Widget*.kt`, `Likes.kt`, `RustifyWidgetProvider.kt`,
+  `res/` com prefixo `rustify_widget_`). Largo 4x2 (capa, título, artista,
+  voltar / tocar-pausar / próxima, curtir) e estreito 4x1 (capa, texto,
+  tocar-pausar, próxima); desenho aprovado e medidas reais da tela inicial do
+  S24 em `docs/design-refs/widget-android/` (o One UI desenha widget de
+  terceiros num quadro 20% maior e reduz a 0,8333: 4x2 = 430 x 233 dp de
+  layout, 358 x 194 na tela). Regras: **sem atualização periódica**
+  (`updatePeriodMillis` 0; muda por evento do player via `WidgetBridge`, nunca
+  por temporizador); com o serviço morto tocar e a capa ABREM O APP e
+  voltar/próxima ficam desativados (sem retomada com o app fechado, decisão do
+  CEO); a regra do que aparece é a função pura `widgetContent`
+  (`WidgetModel.kt`, teste JVM); a curtida do widget passa por `Likes.record`,
+  o mesmo caminho do `set_like`, e a tela puxa o gesto com
+  `widget_take_pending` e devolve o conjunto de curtidas com
+  `widget_set_liked` (`syncWidget` em `src/mobile/store.ts`). Detalhe e regras
+  duras no README do crate, seção "Widget da tela inicial". Só se confere no
+  aparelho: fonte do título (Fraunces em `RemoteViews` não é garantida),
+  corte do texto com a fonte em 1,5, tocar pelo widget com o app em segundo
+  plano e pausado.
 
 ### Build, install e debug
 

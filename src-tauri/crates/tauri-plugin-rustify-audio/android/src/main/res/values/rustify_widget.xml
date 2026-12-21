@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rustify_widget_label">Rustify</string>
+    <string name="rustify_widget_description">Capa, faixa e controles do que está tocando.</string>
+    <string name="rustify_widget_empty_title">Rustify</string>
+    <string name="rustify_widget_open_hint">Abrir o Rustify</string>
+    <!-- tokens do celular (src/mobile/styles/tokens.css) -->
+    <color name="rustify_widget_surface">#111111</color>
+    <color name="rustify_widget_cover_surface">#161616</color>
+    <color name="rustify_widget_outline">#14FFFFFF</color>
+    <color name="rustify_widget_t1">#F0F0F0</color>
+    <color name="rustify_widget_t2">#B8B8B8</color>
+    <color name="rustify_widget_t4">#6E6E6E</color>
+    <color name="rustify_widget_on_fab">#050505</color>
+    <dimen name="rustify_widget_radius">24dp</dimen>
+</resources>

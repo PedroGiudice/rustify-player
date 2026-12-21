@@ -20,6 +20,7 @@ import { deriveAlbums, deriveArtists, shuffled } from "./derive";
 import {
   effectiveLiked,
   loadOverrides,
+  mergeWidgetLikes,
   pruneOverrides,
   saveOverrides,
   type LikeOverrides,
@@ -683,6 +684,7 @@ export async function rescan() {
     await loadLibrary();
     // Carregou: um erro de carga anterior deixou de valer.
     setLibError(null);
+    void syncWidget();
     await loadIntel();
     showToast(`Biblioteca re-indexada · ${count} faixas`);
   } catch (e) {
@@ -700,6 +702,47 @@ async function loadLibrary() {
   setTracks(t ?? []);
   setFolders(f ?? []);
   pruneLikeOverrides();
+}
+
+// ── Widget da tela inicial ────────────────────────────────────
+// O widget (Kotlin, RemoteViews) vive fora do WebView e funciona com a tela
+// do app dormindo. Duas pontas: ele guarda as curtidas que fez e o pedido de
+// abrir no Tocando agora até a tela puxar; a tela devolve o conjunto de ids
+// curtidos, que é o que o coração do widget consulta com o app fechado.
+
+let widgetOpenHandler: (() => void) | null = null;
+
+/** Quem abre o Tocando agora (o nav importa o store; o caminho inverso daria
+ *  ciclo, então o shell registra aqui). */
+export function setWidgetOpenHandler(fn: (() => void) | null) {
+  widgetOpenHandler = fn;
+}
+
+export async function syncWidget() {
+  try {
+    const pending = await ipc.widgetTakePending();
+    const likes = pending?.likes ?? [];
+    const before = likeOverrides();
+    const after = mergeWidgetLikes(before, likes);
+    if (after !== before) {
+      setLikeOverrides(after);
+      saveOverrides(after);
+    }
+    if (pending?.openNowPlaying) widgetOpenHandler?.();
+    // Acervo vazio = manifest não lido: mandar [] apagaria as curtidas que o
+    // nativo já conhece.
+    const all = tracks();
+    if (!all.length) return;
+    // O `ackAt` confirma o que foi aplicado acima: o nativo só esquece um
+    // gesto do widget depois que a tela o viu (resposta perdida = reentrega).
+    const ackAt = likes.reduce((m, l) => (Number.isFinite(l.at) && l.at > m ? l.at : m), 0);
+    await ipc.widgetSetLiked(
+      all.filter(isLiked).map((t) => t.id),
+      ackAt,
+    );
+  } catch (e) {
+    console.warn("[mobile] sync do widget falhou:", e);
+  }
 }
 
 // Invoke disparado no boot frio pode se perder antes de a bridge nativa do
@@ -761,6 +804,7 @@ export async function reloadLibrary() {
   setLibReady(false);
   setLibError(null);
   if (await loadLibraryGuarded()) void loadIntel();
+  void syncWidget();
 }
 
 export async function bootStore() {
@@ -779,6 +823,10 @@ export async function bootStore() {
   await bootCall("syncQueue", syncQueue, 4000).catch((e) =>
     console.warn("[mobile] carga da fila falhou:", e),
   );
+  // Widget da tela inicial: FORA do caminho da biblioteca (uma chamada dele
+  // que não volta não pode virar "erro na biblioteca") e depois do estado e
+  // da fila, para o Tocando agora abrir já com a faixa certa.
+  void syncWidget();
   void applyRepeat();
   void ipc.continuitySetEnabled(continuityOn()).catch(() => {});
   void loadIntel();
@@ -816,12 +864,14 @@ export async function bootStore() {
       void syncState();
       void syncQueue();
       void loadRecents();
+      void syncWidget();
     }
   });
   window.addEventListener("focus", () => {
     void syncState();
     void syncQueue();
     void loadRecents();
+    void syncWidget();
   });
 
   // Hook de smoke via CDP: os testes no aparelho precisam exercitar o CAMINHO

@@ -3,6 +3,7 @@ package app.tauri.rustifyaudio
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.webkit.WebView
@@ -111,6 +112,13 @@ class SetLikeArgs {
 }
 
 @InvokeArg
+class WidgetSetLikedArgs {
+    var ids: Array<String> = emptyArray()
+    /** Maior `at` das pendentes ja aplicadas pela tela (0 = nenhuma). */
+    var ackAt: Long = 0L
+}
+
+@InvokeArg
 class UpdaterCheckArgs {
     /** Override para teste; `null` usa [UPDATE_MANIFEST_URL]. */
     var manifestUrl: String? = null
@@ -156,6 +164,20 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity), PlaybackBu
         PlaybackBus.sink = this
         SpectrumBus.sink = this
         UpdaterBus.sink = this
+        // Boot frio pelo toque na capa do widget: o intent ja esta na Activity.
+        noteWidgetIntent(activity.intent)
+    }
+
+    /** App ja aberto (Activity singleTask) e o widget pediu o Tocando agora. */
+    override fun onNewIntent(intent: Intent) {
+        noteWidgetIntent(intent)
+    }
+
+    private fun noteWidgetIntent(intent: Intent?) {
+        if (intent?.action != WidgetInbox.ACTION_OPEN_NOW_PLAYING) return
+        WidgetInbox.openNowPlaying = true
+        // consumido: uma recriacao da Activity nao pode reabrir o Tocando agora
+        intent.action = Intent.ACTION_MAIN
     }
 
     override fun onDestroy() {
@@ -484,25 +506,50 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity), PlaybackBu
         } else {
             QueueMeta.durationFor(trackId)
         }
-        val meta = QueueMeta.itemMeta(trackId)
-        val now = System.currentTimeMillis() / 1000L
-        val seq = EventJournal.append(
-            activity,
-            if (args.liked) "like" else "unlike",
-            trackId,
-            meta?.origin ?: "manual",
-            meta?.contextId,
-            now,
-            now,
-            pos,
-            dur
-        )
+        // Likes.record e o caminho unico (o coracao do widget passa pelo mesmo).
+        val seq = Likes.record(activity, trackId, args.liked, pos, dur)
         if (seq < 0L) {
             invoke.reject("falha gravando o like no journal")
             return
         }
+        WidgetBridge.refresh(activity)
         val payload = JSObject()
         payload.put("seq", seq)
+        invoke.resolve(payload)
+    }
+
+    // ---------------------------------------------------------------- widget
+
+    /** A tela manda o conjunto inteiro de curtidas; o widget consulta daqui. */
+    @Command
+    fun widgetSetLiked(invoke: Invoke) {
+        val args = invoke.parseArgs(WidgetSetLikedArgs::class.java)
+        // confirma ANTES de trocar o conjunto: gesto do widget mais novo que o
+        // ack continua pendente e e reposto por cima do conjunto da tela
+        WidgetStore.ackPending(activity, args.ackAt)
+        WidgetStore.replaceLiked(activity, args.ids.toList())
+        WidgetBridge.refresh(activity)
+        invoke.resolve()
+    }
+
+    /**
+     * O que o widget fez com a tela dormindo. As curtidas NAO saem daqui: so
+     * o `ackAt` do `widgetSetLiked` as apaga (resposta perdida = reentrega).
+     */
+    @Command
+    fun widgetTakePending(invoke: Invoke) {
+        val likes = JSArray()
+        for (p in WidgetStore.pending(activity)) {
+            val o = JSObject()
+            o.put("trackId", p.trackId)
+            o.put("liked", p.liked)
+            o.put("at", p.at)
+            likes.put(o)
+        }
+        val payload = JSObject()
+        payload.put("openNowPlaying", WidgetInbox.openNowPlaying)
+        WidgetInbox.openNowPlaying = false
+        payload.put("likes", likes)
         invoke.resolve(payload)
     }
 

@@ -23,12 +23,18 @@ vi.mock("./nav", async () => {
     baseRoute: () => ({ path: "/home", param: null }),
     bootRoute: vi.fn(),
     isNpOpen: () => open(),
+    openNowPlaying: vi.fn(),
     rememberScroll: vi.fn(),
     restoreScroll: vi.fn(() => () => {}),
     savedScroll: () => null,
   };
 });
-vi.mock("./store", () => ({ bootStore: vi.fn(), current: () => null, pb: { isPlaying: false } }));
+vi.mock("./store", () => ({
+  bootStore: vi.fn(),
+  current: () => null,
+  pb: { isPlaying: false },
+  setWidgetOpenHandler: vi.fn(),
+}));
 vi.mock("./components/Dock", () => ({ Dock: () => <nav class="dock-stub" /> }));
 vi.mock("./components/NowPlaying", () => ({ NowPlaying: () => <div class="np-stub" /> }));
 vi.mock("./components/Sheet", () => ({ Sheet: () => null }));

@@ -51,6 +51,8 @@ permissões `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`,
 | `drain_events` | `afterSeq?` | `{ events: PlayEvent[], lastSeq }` |
 | `ack_events` | `uptoSeq` | `null` |
 | `set_like` | `trackId`, `liked` | `{ seq }` (linha `like`/`unlike` gravada no journal) |
+| `widget_set_liked` | `ids[]` (conjunto INTEIRO de faixas curtidas), `ackAt?` | `null` |
+| `widget_take_pending` | — | `{ openNowPlaying, likes: [{ trackId, liked, at }] }` |
 | `updater_check` | `manifestUrl?` | `{ installed, latest, available, apkUrl, sha256, size, canInstall }` |
 | `updater_install` | `url`, `sha256?`, `size?` | `{ status: 'started'\|'needs_permission'\|'busy' }` |
 
@@ -140,6 +142,67 @@ receiver já morreu, o unwrap panica e o processo aborta. Teto de tempo =
 sobre o `JoinHandle` (dropar o handle não cancela a task; a resposta tardia é
 descartada). Commands novos: `async fn` com `AppHandle<R>` — `State` síncrono
 deadlocka a main thread.
+
+## Widget da tela inicial (20/12/2026)
+
+`AppWidgetProvider` + `RemoteViews` (sem Glance: o Compose não cabe no Kotlin
+1.9.25 do projeto gerado). Dois layouts no mesmo provedor, escolhidos pelo
+launcher pelo tamanho (`RemoteViews(Map<SizeF, RemoteViews>)`, API 31+):
+largo (4x2: capa, título em até 2 linhas, artista, voltar / tocar-pausar /
+próxima, curtir) e estreito (4x1: capa, texto, tocar-pausar, próxima). Desenho
+aprovado pelo dono e medidas do S24 em `docs/design-refs/widget-android/`.
+
+| Arquivo | Papel |
+|---|---|
+| `WidgetModel.kt` | **Função pura** `widgetContent(WidgetState) -> WidgetContent`: textos e o que cada toque faz. É onde mora a regra; testada em `WidgetModelTest`. Também o JSON das curtidas pendentes. |
+| `WidgetAccent.kt` | Cor do coração curtido a partir da capa (OKLCH, claridade fixa; capa sem cor = acento do tema). Pura, testada. |
+| `WidgetBridge.kt` | Um `Player.Listener` posto pelo `AudioService` (`attach`/`detach`, as duas únicas linhas dele que são do widget) e a execução dos toques. `WidgetInbox` guarda o pedido de abrir no Tocando agora. |
+| `WidgetRenderer.kt` | Monta o `RemoteViews` numa thread própria: capa decodificada a 320 px, cantos e contorno na CPU. Sem widget na tela inicial, sai sem fazer nada. |
+| `WidgetStore.kt` | `SharedPreferences`: última faixa, conjunto de curtidas, curtidas pendentes. |
+| `Likes.kt` | **Caminho único da curtida**: `setLike` do plugin e o coração do widget gravam por aqui (`EventJournal.append`, mesma linha). |
+| `RustifyWidgetProvider.kt` | O provedor (exportado por exigência do sistema, não aceita comando) e o `WidgetActionReceiver` (não exportado) dos botões. |
+
+Regras que não podem quebrar:
+
+- **Sem atualização periódica.** `updatePeriodMillis="0"`, nenhum alarme, timer
+  ou WorkManager. O widget muda por evento do player (troca de faixa,
+  tocar/pausar, fila) e por curtida; o tick de posição não chega nele.
+- **Nenhum botão vivo sem função.** Com o serviço morto não há sessão: tocar e
+  a capa abrem o app no Tocando agora, voltar/próxima ficam desativados
+  (`setEnabled(false)` + alfa). Não há retomada com o app fechado
+  (`onPlaybackResumption` não é implementado; decisão do dono em 20/12/2026).
+- **O launcher reaplica o `RemoteViews` sobre as views que já existem.** Todo
+  update regrava clique, estado e descrição de todo botão (`bind`); o que não
+  for regravado fica com o destino do desenho anterior.
+- **Botões falam direto com o player**, não com um `MediaController`: service,
+  plugin, provider e receiver rodam no mesmo processo. `WidgetBridge.player`
+  nulo = serviço morto.
+- **Curtida.** A verdade do coração vive no JS (`kv-mobile-likes` + manifest).
+  A tela empurra o conjunto de ids curtidos (`widget_set_liked`, no boot, ao
+  reler o acervo e ao voltar a ficar visível) e puxa o que o widget fez
+  enquanto ela dormia (`widget_take_pending`); o gesto do widget vira override
+  com o `at` dele (`mergeWidgetLikes`, o mais novo vence). As pendentes só
+  saem do nativo quando o `ackAt` do `widget_set_liked` as confirma (mesmo
+  desenho do `drain_events`/`ack_events`: resposta perdida = reentrega). O
+  journal recebe a linha na hora do toque, com ou sem tela. O `syncWidget` do
+  JS fica FORA do `loadLibrary`: é recurso secundário e não pode virar erro de
+  biblioteca no boot.
+- **Limites conhecidos.** (1) Processo morto sem `onDestroy` do serviço (falta
+  de memória, crash): o widget fica com o desenho da última sessão; o primeiro
+  toque num botão de transporte só corrige o desenho, o segundo abre o app
+  (abrir Activity de um receiver em segundo plano não é exceção garantida no
+  Android 12+). (2) "Forçar parada" cancela os toques do widget até o app ser
+  aberto de novo. (3) Antes da primeira abertura do app depois de instalar, o
+  conjunto de curtidas nativo está vazio e o coração sai apagado; curtir ali
+  grava um `like` redundante, inofensivo pelo LWW.
+- **Abrir no Tocando agora** usa ação própria (`WidgetInbox.ACTION_OPEN_NOW_PLAYING`)
+  no intent da Activity: o intent de launcher, com a Activity `singleTask` já
+  aberta, só traz a tarefa para a frente e não chega ao `onNewIntent`.
+- Fonte do título: `@font/rustify_fraunces_semibold` (a Fraunces do app, TTF
+  convertido do `@fontsource`). A doc do Android não garante fonte própria em
+  `RemoteViews`; se o launcher recusar, o texto cai na fonte do sistema.
+- Recursos do plugin levam o prefixo `rustify_widget_` (o manifest merger junta
+  os `res` com os do app).
 
 ## Eventos (best-effort)
 

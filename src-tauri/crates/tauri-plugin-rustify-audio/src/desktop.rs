@@ -92,6 +92,14 @@ impl<R: Runtime> RustifyAudio<R> {
         Err(Error::UnsupportedPlatform)
     }
 
+    pub async fn widget_set_liked(&self, _request: WidgetSetLikedRequest) -> crate::Result<()> {
+        Err(Error::UnsupportedPlatform)
+    }
+
+    pub async fn widget_take_pending(&self) -> crate::Result<WidgetPending> {
+        Err(Error::UnsupportedPlatform)
+    }
+
     pub async fn register_listener(
         &self,
         _event: String,

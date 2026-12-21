@@ -66,6 +66,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::drain_events,
             commands::ack_events,
             commands::set_like,
+            commands::widget_set_liked,
+            commands::widget_take_pending,
             commands::register_listener,
             commands::remove_listener,
             commands::updater_check,

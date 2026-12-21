@@ -265,6 +265,8 @@ export function installMobileMock(d: SynthData, o: MobileOptions) {
     },
     set_repeat_mode: () => null,
     set_like: () => ({ seq: 1 }),
+    widget_set_liked: () => null,
+    widget_take_pending: () => ({ openNowPlaying: false, likes: [] }),
     add_items: (a) => {
       const add = fromItems(a.items ?? [], a.origin, a.contextId ?? null);
       if (a.mode === "next") queue.splice(index + 1, 0, ...add);
