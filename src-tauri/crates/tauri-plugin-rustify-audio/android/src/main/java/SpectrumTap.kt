@@ -2,6 +2,7 @@ package app.tauri.rustifyaudio
 
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
@@ -23,6 +24,13 @@ object SpectrumBus {
     @Volatile
     var sink: Sink? = null
 
+    /**
+     * Ha alguem para ver o espectro agora? Sem listener ou com a interface
+     * fora de vista ([UiGate]), o [SpectrumTap] nao copia amostra nem roda FFT.
+     */
+    val wanted: Boolean
+        get() = sink != null && UiGate.visible
+
     fun emit(low: Float, mid: Float, high: Float) {
         sink?.onFft(low, mid, high)
     }
@@ -43,23 +51,26 @@ object SpectrumBus {
  * exige RECORD_AUDIO (prompt de microfone num player de musica). O tap roda no
  * pipeline do proprio player, sem permissao nenhuma.
  *
- * Custo: copia das amostras na thread de audio (µs) + FFT 2048 a ~25Hz numa
- * HandlerThread propria. Pausado, nao chegam amostras novas e o worker emite
- * nada — o frontend congela via FFT_STALE_MS, igual ao desktop.
+ * Custo (refeito em 20/12/2026, bateria): a thread de audio so faz copia em
+ * bloco para o [PcmRing]; a mistura para mono e a FFT 2048 a ~25Hz rodam numa
+ * HandlerThread propria. So ha trabalho com alguem para ver E audio chegando
+ * ([SpectrumDuty]): pausado ou com a tela apagada o tique para e nenhuma
+ * amostra e copiada; o proprio audio religa. O frontend congela via
+ * FFT_STALE_MS, igual ao desktop.
  */
 @UnstableApi
 class SpectrumTap : BaseAudioProcessor() {
 
-    private val ring = FloatArray(RING_SIZE)
-    private var ringPos = 0
-    private var ringFilled = 0
+    private val ring = PcmRing(RING_SIZE)
+    private val duty = SpectrumDuty(STALE_MS)
+    private val mono = FloatArray(FFT_SIZE)
 
     @Volatile
-    private var lastSampleAtMs = 0L
     private var sampleRate = 48_000
-    private var channels = 2
 
     private var worker: HandlerThread? = null
+
+    @Volatile
     private var handler: Handler? = null
 
     override fun onConfigure(
@@ -70,7 +81,7 @@ class SpectrumTap : BaseAudioProcessor() {
             return AudioProcessor.AudioFormat.NOT_SET
         }
         sampleRate = inputAudioFormat.sampleRate
-        channels = inputAudioFormat.channelCount
+        ring.configure(inputAudioFormat.channelCount)
         ensureWorker()
         return inputAudioFormat
     }
@@ -79,21 +90,18 @@ class SpectrumTap : BaseAudioProcessor() {
         val remaining = inputBuffer.remaining()
         if (remaining == 0) return
 
-        // Copia pra analise ANTES de consumir o buffer no passthrough.
-        val analysis = inputBuffer.asReadOnlyBuffer().order(inputBuffer.order())
-        val frames = remaining / (2 * channels)
-        synchronized(ring) {
-            for (f in 0 until frames) {
-                var acc = 0
-                for (c in 0 until channels) {
-                    acc += analysis.short.toInt()
-                }
-                ring[ringPos] = acc / (channels * 32768.0f)
-                ringPos = (ringPos + 1) % RING_SIZE
+        // Copia pra analise ANTES de consumir o buffer no passthrough. A view
+        // de shorts nao mexe na posicao do buffer original.
+        // Relogio monotonico: ajuste do relogio de parede nao pode fingir audio fresco.
+        val step = duty.onAudio(SystemClock.elapsedRealtime(), SpectrumBus.wanted)
+        if (step and SpectrumDuty.CAPTURE != 0) {
+            if (step and SpectrumDuty.RESET != 0) ring.clear()
+            ring.write(inputBuffer.asShortBuffer())
+            if (step and SpectrumDuty.ARM != 0) {
+                val h = handler
+                if (h == null) duty.disarm() else h.postDelayed(tick, HOP_MS)
             }
-            ringFilled = minOf(ringFilled + frames, RING_SIZE)
         }
-        lastSampleAtMs = System.currentTimeMillis()
 
         replaceOutputBuffer(remaining).put(inputBuffer).flip()
     }
@@ -103,26 +111,31 @@ class SpectrumTap : BaseAudioProcessor() {
         val t = HandlerThread("rustify-spectrum")
         t.start()
         worker = t
-        val h = Handler(t.looper)
-        handler = h
-        h.postDelayed(tick, HOP_MS)
+        // O tique nao nasce agendado: quem arma e o primeiro bloco de audio.
+        handler = Handler(t.looper)
     }
 
     private val tick = object : Runnable {
         override fun run() {
-            handler?.postDelayed(this, HOP_MS)
-            // Sem sink (webview sem listener) ou sem audio fresco: nada a fazer.
-            if (SpectrumBus.sink == null) return
-            if (System.currentTimeMillis() - lastSampleAtMs > STALE_MS) return
+            // Sem ninguem para ver ou sem audio fresco: para. O proximo bloco
+            // de audio rearma (queueInput).
+            if (!duty.onTick(SystemClock.elapsedRealtime(), SpectrumBus.wanted)) return
+            val h = handler
+            if (h == null) {
+                duty.disarm()
+                return
+            }
+            // Tique de um worker que o onReset ja trocou: morre aqui, sem
+            // desarmar (o tique do worker novo e dono da vez). Evita duas
+            // cadeias de tique e dois leitores no anel.
+            if (h.looper.thread !== Thread.currentThread()) return
+            h.postDelayed(this, HOP_MS)
 
-            synchronized(ring) {
-                if (ringFilled < FFT_SIZE) return
-                var src = ringPos - FFT_SIZE
-                if (src < 0) src += RING_SIZE
-                for (i in 0 until FFT_SIZE) {
-                    re[i] = ring[(src + i) % RING_SIZE] * hann[i]
-                    im[i] = 0f
-                }
+            // Anel ainda enchendo (logo depois de uma lacuna): proximo tique.
+            if (!ring.readLastMono(mono)) return
+            for (i in 0 until FFT_SIZE) {
+                re[i] = mono[i] * hann[i]
+                im[i] = 0f
             }
 
             fft(re, im)
@@ -219,11 +232,11 @@ class SpectrumTap : BaseAudioProcessor() {
         worker?.quitSafely()
         worker = null
         handler = null
+        duty.disarm()
         lowEnv = 0f
         midEnv = 0f
         highEnv = 0f
-        ringFilled = 0
-        ringPos = 0
+        ring.clear()
     }
 
     companion object {

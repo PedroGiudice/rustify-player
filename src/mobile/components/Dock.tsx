@@ -16,7 +16,8 @@ import { Icon } from "../icons";
 import { activeTab, baseRoute, navigate, openNowPlaying } from "../nav";
 import { current, next, pb, previous, queueContextId, queueOrigin, shuffleAll, toggle, tracks } from "../store";
 import { originLabel, originSrc } from "../derive";
-import { scrollBehavior } from "../motion";
+import { reducedMotion, scrollBehavior } from "../motion";
+import { frames } from "../frameClock";
 import { subscribeFft } from "../bg/spectrum";
 import { createSwapKey } from "../../lib/motion";
 import { lastPlayed, resumeLast } from "../quickPlay";
@@ -55,23 +56,81 @@ export function vuLevels(low: number, mid: number, high: number): number[] {
   return v.map((x) => Math.max(VU_REST, Math.min(1, VU_REST + Math.max(0, x) * VU_GAIN)));
 }
 
+/** Constante de tempo (ms) da subida e da queda das barras: o papel que a
+    transição CSS de 120 ms fazia (em 120 ms cobre ~93 % do caminho). */
+const VU_TAU_MS = 45;
+/** Mais perto do alvo que isto, a barra chegou: encosta e para. */
+const VU_EPS = 0.004;
+
+/** Um passo das barras em direção ao alvo, independente da taxa de quadros
+    (30 ou 60 por segundo dão o mesmo movimento). Com reduzir movimento, salta.
+    Devolve `true` enquanto alguma barra ainda não chegou. */
+export function stepVu(cur: number[], target: number[], dtMs: number, reduced: boolean): boolean {
+  const k = reduced ? 1 : 1 - Math.exp(-dtMs / VU_TAU_MS);
+  let moving = false;
+  for (let i = 0; i < cur.length; i++) {
+    const d = target[i] - cur[i];
+    if (Math.abs(d) <= VU_EPS) {
+      cur[i] = target[i];
+      continue;
+    }
+    cur[i] += d * k;
+    if (Math.abs(target[i] - cur[i]) > VU_EPS) moving = true;
+    else cur[i] = target[i];
+  }
+  return moving;
+}
+
 /** VU do mini: lê o MESMO feed de FFT do fundo (sem timer próprio) e pinta
-    por transform, sem re-render do Solid. Pausado, repousa e não ouve. */
+    por transform, sem re-render do Solid. Pausado, repousa e não ouve.
+
+    O FFT só guarda o ALVO; quem desenha é o quadro do relógio do celular
+    (frameClock.ts), o mesmo do fundo. Sem transição CSS de propósito: ela
+    era reescrita 25 vezes por segundo, nunca terminava, e o compositor
+    redesenhava a tela a 120 Hz por causa de quatro barras de 2 px (medido
+    no S24 em 20/12/2026: ~175 mA). Barra parada não pede quadro. */
 function Vu() {
   const bars: HTMLElement[] = [];
-  const paint = (lv: number[] | null) => {
+  const REST = [VU_REST, VU_REST, VU_REST, VU_REST];
+  const cur = [...REST];
+  const shown = [VU_REST, VU_REST, VU_REST, VU_REST];
+  let target = REST;
+  let frameId = 0;
+  let lastMs = 0;
+
+  const frame = (nowMs: number) => {
+    frameId = 0;
+    const dt = lastMs > 0 ? Math.min(100, Math.max(0, nowMs - lastMs)) : 1000 / 60;
+    lastMs = nowMs;
+    const moving = stepVu(cur, target, dt, reducedMotion());
     for (let i = 0; i < bars.length; i++) {
       const el = bars[i];
-      if (el) el.style.transform = `scaleY(${(lv ? lv[i] : VU_REST).toFixed(3)})`;
+      if (!el || cur[i] === shown[i]) continue;
+      shown[i] = cur[i];
+      el.style.transform = `scaleY(${cur[i].toFixed(3)})`;
     }
+    if (moving) frameId = frames.request(frame);
+    else lastMs = 0;
   };
+  const wake = () => {
+    if (frameId === 0) frameId = frames.request(frame);
+  };
+
   const un = subscribeFft((low, mid, high) => {
-    if (pb.isPlaying) paint(vuLevels(low, mid, high));
+    if (!pb.isPlaying) return;
+    target = vuLevels(low, mid, high);
+    wake();
   });
   createEffect(() => {
-    if (!pb.isPlaying) paint(null);
+    if (!pb.isPlaying) {
+      target = REST;
+      wake();
+    }
   });
-  onCleanup(un);
+  onCleanup(() => {
+    un();
+    if (frameId !== 0) frames.cancel(frameId);
+  });
   return (
     <div class="vu" aria-hidden="true">
       <Index each={[0, 1, 2, 3]}>

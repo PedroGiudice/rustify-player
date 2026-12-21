@@ -156,6 +156,22 @@ describe("movimento do S24 (A60)", () => {
   });
 });
 
+/* Medido no S24 em 20/12/2026: uma transição reescrita em laço (o medidor
+   do mini, 25 vezes por segundo) nunca termina, e o compositor redesenha a
+   tela inteira a 120 Hz por causa dela: ~175 mA. O mesmo vale para
+   `animation: ... infinite`. Movimento contínuo no celular anda no relógio
+   de quadros (frameClock.ts), não no CSS. */
+describe("bateria: nada anima em laço por CSS", () => {
+  it("o medidor do mini não tem transição: quem o move é o relógio de quadros", () => {
+    expect(rules(css, ".vu i").length).toBeGreaterThan(0);
+    expect(prop(".vu i", "transition")).toBeNull();
+  });
+
+  it("nenhuma animação CSS infinita", () => {
+    expect(css).not.toMatch(/\binfinite\b/);
+  });
+});
+
 describe("escala de texto e raio do S24 (A63)", () => {
   it("escala --fs-* declarada", () => {
     expect(tokens["--fs-label"]).toBe("11px");

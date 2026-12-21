@@ -270,7 +270,11 @@ class AudioService : MediaSessionService() {
             if (duration != C.TIME_UNSET && duration > 0L) {
                 curDurationMs = duration
             }
-            PlaybackBus.emit(EVENT_POSITION, snapshotOf(exo))
+            // O tique segue (o journal precisa da posicao acima); o que nao
+            // sai com a tela fora de vista e o aviso para o WebView.
+            if (UiGate.shouldDeliver(EVENT_POSITION, UiGate.visible)) {
+                PlaybackBus.emit(EVENT_POSITION, snapshotOf(exo))
+            }
             if (exo.isPlaying) {
                 handler.postDelayed(this, TICK_INTERVAL_MS)
             } else {

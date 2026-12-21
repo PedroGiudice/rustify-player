@@ -1360,6 +1360,14 @@ ssh cmr-auto@100.102.249.9 'adb shell appops set dev.cmr.rustifyplayer MANAGE_EX
   Android 15+). Nao remover.
 - UI mobile Solid em `src/mobile/` (dynamic import; desktop intocado),
   montada por deteccao de user agent no `main.tsx`.
+- **Bateria no S24 (medida em 20/12/2026, 0.2.108)**: com a tela ligada o app gastava
+  ~350 mA tocando e ~240 mA pausado, 87 % disso animação (fundo a 120 quadros e a
+  transição de CSS do medidor do mini); com a tela apagada, ~50 mA de CPU, parte deles
+  espectro e avisos de posição entregues a uma página que ninguém vê. Consertos e regras
+  (relógio de quadros `src/mobile/frameClock.ts`, porta `UiGate` no plugin, `PostBackoff`
+  do sync, como medir): `.claude/rules/bateria-s24.md`; relatório em
+  `docs/contexto/20122026-bateria-s24.md`. Os consertos estão no branch
+  `claude/bateria-s24-6eb5df` e não foram medidos no aparelho.
 - **O texto do S24 sai 1,5x maior que o CSS** (fonte do sistema do CEO em 1,5;
   o WebView aplica a todo texto, sem mexer em largura/altura/padding). Tela do
   celular se confere nas duas escalas no `scripts/ui-lab-mobile` antes do APK;

@@ -31,7 +31,6 @@ import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONObject
 
 private const val ALIAS_POST_NOTIFICATIONS = "postNotifications"
-private const val EVENT_FFT = "fft"
 
 @InvokeArg
 class QueueItemArg {
@@ -150,6 +149,10 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity), PlaybackBu
     private val pending = ArrayDeque<PendingOp>()
 
     override fun load(webView: WebView) {
+        // A porta de visibilidade tem observador proprio (os avisos onStop/
+        // onResume do Tauri nao chegam, ver UiGateLifecycle). load() vem da
+        // thread Rust e o registro exige a principal.
+        activity.runOnUiThread { UiGateLifecycle.install() }
         PlaybackBus.sink = this
         SpectrumBus.sink = this
         UpdaterBus.sink = this
@@ -559,12 +562,17 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity), PlaybackBu
     // ---------------------------------------------------------------- eventos
 
     override fun onPlaybackEvent(event: String, snapshot: PlaybackSnapshot) {
+        // Posição com a tela fora de vista não sai: o store re-sincroniza por
+        // get_state quando a página volta a ficar visível.
+        if (!UiGate.shouldDeliver(event, UiGate.visible)) return
         if (!hasListener(event)) return
         trigger(event, snapshotToJs(snapshot))
     }
 
     /** Bandas do SpectrumTap (~25Hz, thread própria) → evento `fft`. */
     override fun onFft(low: Float, mid: Float, high: Float) {
+        // O tap já para sozinho sem tela; isto cobre o quadro que estava a caminho.
+        if (!UiGate.shouldDeliver(EVENT_FFT, UiGate.visible)) return
         if (!hasListener(EVENT_FFT)) return
         val payload = JSObject()
         payload.put("low", low)

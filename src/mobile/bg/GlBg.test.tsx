@@ -4,7 +4,8 @@
    - A53: "Remover animações" acalma o fundo (cfg calmo, calm e
      reduced), como no desktop;
    - A55: o modo segue o Now Playing (ambient desfocado NA GPU), e o
-     wrapper leva data-engine="webgl" para o filter CSS do 2D não valer.
+     wrapper leva data-engine="webgl" para o filter CSS do 2D não valer;
+   - bateria (20/12/2026): o laço anda no relógio de quadros do celular.
    ============================================================ */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +28,7 @@ vi.mock("../../gl/host", () => ({
 vi.mock("../nav", () => ({ isNpOpen: () => h.npOpen }));
 
 import { GlBg } from "./GlBg";
+import { frames } from "../frameClock";
 import { setReducedMotion } from "../motion";
 import { CALM_SPEED } from "../../gl/signal";
 
@@ -93,5 +95,14 @@ describe("GlBg — ambient na GPU (A55)", () => {
     const p = h.opts!.palette();
     expect(p.back).toEqual({ r: 12, g: 12, b: 12 });
     document.documentElement.style.removeProperty("--s-base");
+  });
+});
+
+describe("GlBg — relógio de quadros (bateria, 20/12/2026)", () => {
+  it("o laço do fundo pede quadro ao relógio do celular, não ao rAF cru da tela de 120 Hz", () => {
+    mount();
+    const o = h.opts!;
+    expect(o.raf).toBe(frames.request);
+    expect(o.caf).toBe(frames.cancel);
   });
 });
