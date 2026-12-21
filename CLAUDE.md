@@ -1293,8 +1293,8 @@ manual; sem re-rank de vibe (energy/valence nao exportados). Ver
   o like/play sumia pra sempre.
   ORDEM DE RELEASE: o .deb do desktop entra ANTES do APK, senao o
   receiver antigo grava like como play_event.
-- **Widget da tela inicial (20/12/2026, branch `claude/confident-tharp-3bc8a4`,
-  ainda não publicado nem instalado)**: `AppWidgetProvider` + `RemoteViews`
+- **Widget da tela inicial (publicado na 0.2.109 em 21/12/2026; aprovado pelo
+  CEO no S24, nos dois tamanhos)**: `AppWidgetProvider` + `RemoteViews`
   dentro do plugin (`Widget*.kt`, `Likes.kt`, `RustifyWidgetProvider.kt`,
   `res/` com prefixo `rustify_widget_`). Largo 4x2 (capa, título, artista,
   voltar / tocar-pausar / próxima, curtir) e estreito 4x1 (capa, texto,
@@ -1387,8 +1387,8 @@ ssh cmr-auto@100.102.249.9 'adb shell appops set dev.cmr.rustifyplayer MANAGE_EX
   espectro e avisos de posição entregues a uma página que ninguém vê. Consertos e regras
   (relógio de quadros `src/mobile/frameClock.ts`, porta `UiGate` no plugin, `PostBackoff`
   do sync, como medir): `.claude/rules/bateria-s24.md`; relatório em
-  `docs/contexto/20122026-bateria-s24.md`. Com os consertos (em `main` desde 21/12,
-  sem APK publicado), medido no aparelho: ~201 mA tocando, ~150 pausado, ~20 com a tela
+  `docs/contexto/20122026-bateria-s24.md`. Com os consertos (publicados na 0.2.109
+  em 21/12/2026), medido no aparelho: ~201 mA tocando, ~150 pausado, ~20 com a tela
   apagada.
 - **O texto do S24 sai 1,5x maior que o CSS** (fonte do sistema do CEO em 1,5;
   o WebView aplica a todo texto, sem mexer em largura/altura/padding). Tela do
