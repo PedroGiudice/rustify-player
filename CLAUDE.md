@@ -1387,8 +1387,9 @@ ssh cmr-auto@100.102.249.9 'adb shell appops set dev.cmr.rustifyplayer MANAGE_EX
   espectro e avisos de posição entregues a uma página que ninguém vê. Consertos e regras
   (relógio de quadros `src/mobile/frameClock.ts`, porta `UiGate` no plugin, `PostBackoff`
   do sync, como medir): `.claude/rules/bateria-s24.md`; relatório em
-  `docs/contexto/20122026-bateria-s24.md`. Os consertos estão no branch
-  `claude/bateria-s24-6eb5df` e não foram medidos no aparelho.
+  `docs/contexto/20122026-bateria-s24.md`. Com os consertos (em `main` desde 21/12,
+  sem APK publicado), medido no aparelho: ~201 mA tocando, ~150 pausado, ~20 com a tela
+  apagada.
 - **O texto do S24 sai 1,5x maior que o CSS** (fonte do sistema do CEO em 1,5;
   o WebView aplica a todo texto, sem mexer em largura/altura/padding). Tela do
   celular se confere nas duas escalas no `scripts/ui-lab-mobile` antes do APK;
