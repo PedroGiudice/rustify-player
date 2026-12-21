@@ -60,7 +60,14 @@ scripts/android/bateria/medir.sh <rótulo> 60    # na VM; adb da cmr-auto; só l
   troca de núcleo e de frequência: use os mA do modelo.
 - Separar causas sem instalar nada: segurar ou limitar o `requestAnimationFrame` pelo
   depurador do WebView (`scripts/android/cdp_eval.py`) e medir de novo.
-- Tocar faixa grava escuta: quem põe o aparelho na situação a medir é o CEO.
+- Tocar faixa grava escuta: quem põe o aparelho na situação a medir é o CEO. Com
+  autorização dele, tocar como sequência de álbum (`__mobileStore.playList(lista, 0,
+  "album_seq", null, {mode: "off"})` pelo depurador), que fica fora dos sinais do motor,
+  e listar no relatório o que ficou gravado.
+- Referência com os consertos (21/12/2026, APK de `main`): tocando na Início 140 mA de CPU
+  e 22 % de GPU; pausado 89 mA e 22 %; tela apagada tocando 18 a 24 mA, sem a linha
+  `rustify-spectru` entre as ativas. Linha do espectro de volta com a tela apagada =
+  a porta de visibilidade parou de fechar.
 - Antes de comparar duas rodadas, conferir que o APK instalado é o mesmo
   (`dumpsys package dev.cmr.rustifyplayer | grep lastUpdateTime`): em 20/12 outra sessão
   instalou um build no meio da medição.
