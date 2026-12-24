@@ -18,7 +18,7 @@ Compara o disco com o índice (`rustify_tracks`) pelo CAMINHO exato do arquivo:
 O id da faixa é o hash do caminho (`path_to_id`). Like, vibe e plays ficam em outras
 collections, presos a esse id.
 
-## Travas (24/12/2026)
+## Travas (24/12/2026, publicadas na 0.2.110)
 
 "Não achei no disco" nem sempre é "foi apagada". `plan_deletions` decide o que sai:
 
