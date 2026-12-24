@@ -34,12 +34,43 @@ pub struct FileEntry {
     pub is_compilation: bool,
 }
 
-/// Walk the music root and yield one [`FileEntry`] per `.flac` file.
+/// O que a varredura não conseguiu ler. Faixa do índice sob um destes
+/// caminhos não pode ser dada como apagada: o disco só não respondeu
+/// (erro de leitura, permissão, disco saindo no meio).
+#[derive(Debug, Default)]
+pub struct WalkFailures {
+    /// Erro sem caminho (leitura de diretório interrompida no meio): não dá
+    /// para saber o que ficou de fora, então vale para a árvore inteira.
+    whole_tree: bool,
+    paths: Vec<PathBuf>,
+}
+
+impl WalkFailures {
+    pub(crate) fn record(&mut self, path: Option<&Path>) {
+        match path {
+            Some(p) => self.paths.push(p.to_path_buf()),
+            None => self.whole_tree = true,
+        }
+    }
+
+    /// `path` está sob algo que a varredura não leu?
+    pub fn covers(&self, path: &Path) -> bool {
+        self.whole_tree || self.paths.iter().any(|p| path.starts_with(p))
+    }
+}
+
+/// Resultado de uma varredura: os FLAC achados e o que ficou sem ler.
+#[derive(Debug, Default)]
+pub struct Walk {
+    pub entries: Vec<FileEntry>,
+    pub failures: WalkFailures,
+}
+
+/// Walk the music root and collect one [`FileEntry`] per `.flac` file.
 /// Hidden directories (starting with `.`) are skipped. Dead symlinks are
-/// skipped with a warning.
-pub fn walk_music_root(
-    music_root: &Path,
-) -> Result<impl Iterator<Item = FileEntry>, IndexerError> {
+/// skipped. O que não deu para ler vai em [`Walk::failures`], não some em
+/// silêncio: o scan usa isso para não apagar do índice o que só não foi lido.
+pub fn walk_music_root(music_root: &Path) -> Result<Walk, IndexerError> {
     if !music_root.exists() {
         return Err(IndexerError::Io(std::io::Error::new(
             std::io::ErrorKind::NotFound,
@@ -47,33 +78,39 @@ pub fn walk_music_root(
         )));
     }
 
-    let root = music_root.to_path_buf();
-    let iter = WalkDir::new(&root)
+    let mut walk = Walk::default();
+    let iter = WalkDir::new(music_root)
         .follow_links(false)
         .same_file_system(true)
         .into_iter()
         // Skip hidden dirs (.quarentena, .Trash-1000, etc) but always allow
         // the root itself — it may live under a hidden parent (e.g. tempdirs
         // on Linux create under `/tmp/.tmpXXXXXX`).
-        .filter_entry(|e| e.depth() == 0 || !is_hidden(e.path()))
-        .filter_map(move |res| match res {
+        .filter_entry(|e| e.depth() == 0 || !is_hidden(e.path()));
+    for res in iter {
+        match res {
             Ok(entry) => {
-                if !entry.file_type().is_file() {
-                    return None;
+                if !entry.file_type().is_file() || !is_flac(entry.path()) {
+                    continue;
                 }
-                entry_for_path(&root, entry.path())
+                match entry_for_path(music_root, entry.path()) {
+                    Some(found) => walk.entries.push(found),
+                    // FLAC listado que não deu para ler os metadados.
+                    None => walk.failures.record(Some(entry.path())),
+                }
             }
             Err(e) => {
                 warn!(target: "library_indexer::scan", error = %e, "walkdir entry failed");
-                None
+                walk.failures.record(e.path());
             }
-        });
-    Ok(iter)
+        }
+    }
+    Ok(walk)
 }
 
 /// Build a [`FileEntry`] for a single path under `root`, if it's a `.flac`
-/// file. Used both by `walk_music_root` (per `DirEntry`, above — same
-/// path→metadata logic, just extracted) and directly by
+/// file. Used both by `walk_music_root` (once per FLAC it lists) and
+/// directly by
 /// `IndexerCommand::IngestPaths` (crate download indexing, no `WalkDir`
 /// involved). Returns `None` for non-FLAC paths, paths outside `root`,
 /// non-file paths, or paths whose metadata can't be read.
@@ -278,7 +315,7 @@ mod tests {
         // Decoy non-flac file.
         fs::write(album_dir.join("cover.jpg"), b"jpg").unwrap();
 
-        let entries: Vec<_> = walk_music_root(root).unwrap().collect();
+        let entries = walk_music_root(root).unwrap().entries;
         assert_eq!(entries.len(), 1);
         let e = &entries[0];
         assert_eq!(e.path, file);
@@ -300,7 +337,7 @@ mod tests {
         fs::create_dir_all(&comp_dir).unwrap();
         fs::write(comp_dir.join("01 - Track.flac"), b"fake").unwrap();
 
-        let entries: Vec<_> = walk_music_root(root).unwrap().collect();
+        let entries = walk_music_root(root).unwrap().entries;
         assert_eq!(entries.len(), 1);
         let e = &entries[0];
         assert!(e.is_compilation);
@@ -326,7 +363,7 @@ mod tests {
         )
         .unwrap();
 
-        let entries: Vec<_> = walk_music_root(root).unwrap().collect();
+        let entries = walk_music_root(root).unwrap().entries;
         assert_eq!(entries.len(), 1);
         assert!(entries[0].path.to_string_lossy().contains("Rock"));
     }
@@ -334,7 +371,7 @@ mod tests {
     #[test]
     fn entry_for_path_matches_walk_music_root() {
         // Refactor de extração: entry_for_path deve produzir exatamente o
-        // mesmo FileEntry que o closure do walk_music_root para o mesmo
+        // mesmo FileEntry que o walk_music_root para o mesmo
         // arquivo — zero mudança de comportamento.
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
@@ -345,7 +382,7 @@ mod tests {
         let file = album_dir.join("01 - Song.flac");
         fs::copy(&fixture, &file).unwrap();
 
-        let via_walk: Vec<FileEntry> = walk_music_root(root).unwrap().collect();
+        let via_walk = walk_music_root(root).unwrap().entries;
         assert_eq!(via_walk.len(), 1);
 
         let via_direct =
@@ -379,12 +416,38 @@ mod tests {
         let root = tmp.path();
         fs::write(root.join("orphan.flac"), b"fake").unwrap();
 
-        let entries: Vec<_> = walk_music_root(root).unwrap().collect();
+        let entries = walk_music_root(root).unwrap().entries;
         assert_eq!(entries.len(), 1);
         let e = &entries[0];
         assert_eq!(e.genre_from_path, None);
         assert_eq!(e.album_artist_from_path, None);
         assert_eq!(e.album_from_path, None);
         assert_eq!(e.year_from_path, None);
+    }
+
+    #[test]
+    fn walk_registra_a_pasta_que_nao_conseguiu_ler() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let lida = root.join("Rock/Artista/2000 - Álbum");
+        let trancada = root.join("Rap");
+        fs::create_dir_all(&lida).unwrap();
+        fs::create_dir_all(trancada.join("Artista/2001 - Outro")).unwrap();
+        fs::write(lida.join("01 - A.flac"), b"fake").unwrap();
+        fs::write(trancada.join("Artista/2001 - Outro/01 - B.flac"), b"fake").unwrap();
+        fs::set_permissions(&trancada, fs::Permissions::from_mode(0o000)).unwrap();
+        // Rodando como root a permissão não vale e não há falha a observar.
+        let permissao_vale = fs::read_dir(&trancada).is_err();
+
+        let walk = walk_music_root(root).unwrap();
+        fs::set_permissions(&trancada, fs::Permissions::from_mode(0o755)).unwrap();
+        if !permissao_vale {
+            return;
+        }
+
+        assert_eq!(walk.entries.len(), 1);
+        assert!(walk.failures.covers(&trancada.join("Artista/2001 - Outro/01 - B.flac")));
+        assert!(!walk.failures.covers(&lida.join("01 - A.flac")));
     }
 }

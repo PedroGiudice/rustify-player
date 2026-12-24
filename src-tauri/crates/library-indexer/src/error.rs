@@ -35,6 +35,11 @@ pub enum IndexerError {
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
 
+    /// Quase nenhuma faixa do índice foi achada no disco: quase sempre o disco
+    /// do acervo não está montado. O scan para antes de apagar ou gravar.
+    #[error("only {found} of {indexed} indexed tracks are on disk (music storage unavailable?); scan aborted, nothing deleted")]
+    LibraryUnavailable { indexed: usize, found: usize },
+
     #[error("indexer shutdown")]
     Shutdown,
 }

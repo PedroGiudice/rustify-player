@@ -1050,13 +1050,15 @@ calibração e números: `docs/contexto/15102026-qualidade-soundcloud.md`.
   Help Me (Sonny Boy) e Zip a di dou da (Henri Salvador) esperam o ouvido do CEO
   (`~/cmr297-ouvir/` na cmr-auto): outra transferência/mixagem, similaridade 0,72-0,77.
 
-## Motor de inteligência e Crate (rules por área)
+## Motor de inteligência, Crate e scan (rules por área)
 
 - Motor (sinal v3, régua, proveniência, familiaridade, autoplay, stations, recusa com escopo,
   motivo da escolha, escuta viva, sync do S24): `.claude/rules/motor-radio.md`.
 - Crate (Soulseek, SoundCloud e aba Tidal in-app: jobs, fontes, destino, letras junto,
   guard-rails de rede, poll da fila): `.claude/rules/crate-tidal.md`.
-- Os dois carregam sozinhos ao tocar nos arquivos da área; ao trabalhar no tema sem abrir
+- Scan do acervo (o que ele apaga do índice, travas contra disco ausente e erro de leitura,
+  acervo em outro disco): `.claude/rules/indexador-scan.md`.
+- As três carregam sozinhas ao tocar nos arquivos da área; ao trabalhar no tema sem abrir
   esses arquivos, leia a rule antes.
 
 ## Mover para playlist (CMR-298)

@@ -329,7 +329,7 @@ fn run_scan(
     let _guard = ScanGuard(Arc::clone(state));
     let _ = evt_tx.send(IndexerEvent::ScanStarted);
 
-    let entries: Vec<FileEntry> = scan::walk_music_root(&config.music_root)?.collect();
+    let scan::Walk { entries, failures } = scan::walk_music_root(&config.music_root)?;
     let total = entries.len() as u64;
 
     let (existing, preserved) = load_existing_from_qdrant(client)?;
@@ -347,12 +347,17 @@ fn run_scan(
     let seen_paths: std::collections::HashSet<PathBuf> =
         entries.iter().map(|e| e.path.clone()).collect();
 
-    // Deletions: in Qdrant but not on disk.
-    let to_delete: Vec<u64> = existing
-        .iter()
-        .filter(|(_, path, _, _, _)| !seen_paths.contains(path))
-        .map(|(id, _, _, _, _)| *id)
-        .collect();
+    // Deletions: in Qdrant but not on disk, com as travas do `plan_deletions`.
+    // Antes de qualquer escrita: scan recusado não apaga nem grava.
+    let plan = plan_deletions(&existing, &seen_paths, &failures)?;
+    if plan.spared > 0 {
+        warn!(
+            target: "library_indexer::pipeline",
+            spared = plan.spared,
+            "scan: parte do acervo não pôde ser lida; faixas sob ela ficam no índice"
+        );
+    }
+    let to_delete = plan.delete;
     if !to_delete.is_empty() {
         client.delete_points(&to_delete)?;
         removed = to_delete.len() as u64;
@@ -433,6 +438,48 @@ fn run_scan(
         removed,
     });
     Ok(())
+}
+
+/// Abaixo disto, o índice inteiro sumir do disco de uma vez é plausível
+/// (instalação nova, acervo de teste). Acima, é disco ausente.
+const WIPE_GUARD_MIN_TRACKS: usize = 20;
+
+struct DeletionPlan {
+    delete: Vec<u64>,
+    /// Sumiram da listagem, mas sob caminho que a varredura não leu: ficam.
+    spared: usize,
+}
+
+/// O que o scan pode apagar do índice: faixa indexada que não está mais no
+/// disco. "Não achei" nem sempre é "foi apagada" (24/12/2026, acervo indo
+/// para um HD): se quase nenhuma faixa do índice está no disco, o acervo está
+/// indisponível (disco não montado deixa a pasta vazia, sem erro de leitura)
+/// e o scan inteiro é recusado. Sem isto, abrir o app com o HD fora apagava
+/// o índice todo: vetores, perfil do seek e letra do lrclib. E faixa sob um
+/// caminho que a varredura não conseguiu ler (`failures`) fica no índice:
+/// disco com erro de leitura não é faixa apagada.
+fn plan_deletions(
+    existing: &ExistingRows,
+    seen_paths: &std::collections::HashSet<PathBuf>,
+    failures: &scan::WalkFailures,
+) -> Result<DeletionPlan, IndexerError> {
+    let missing: Vec<&(u64, PathBuf, u64, u64, bool)> = existing
+        .iter()
+        .filter(|(_, path, _, _, _)| !seen_paths.contains(path))
+        .collect();
+    // "Quase nada" (menos de 1%), não "nada": um arquivo que caiu na pasta
+    // vazia com o disco fora e foi indexado não desarma a trava.
+    let found = existing.len() - missing.len();
+    if existing.len() >= WIPE_GUARD_MIN_TRACKS && found * 100 < existing.len() {
+        return Err(IndexerError::LibraryUnavailable { indexed: existing.len(), found });
+    }
+    let delete: Vec<u64> = missing
+        .iter()
+        .filter(|(_, path, _, _, _)| !failures.covers(path))
+        .map(|(id, _, _, _, _)| *id)
+        .collect();
+    let spared = missing.len() - delete.len();
+    Ok(DeletionPlan { delete, spared })
 }
 
 /// Indexação determinística de paths específicos — braço de
@@ -1506,5 +1553,76 @@ mod tests {
         assert!(lyrics_payload(Some(Path::new("/m/a.lrc")), "[00:00.00] [Instrumental]").is_none());
         assert!(lyrics_payload(None, "").is_none());
         assert!(lyrics_payload(None, "curto").is_none());
+    }
+
+    /// Índice de `n` faixas em `/m/Rock/<i>.flac`, na forma que o
+    /// `load_existing_from_qdrant` devolve.
+    fn indice(n: u64) -> ExistingRows {
+        (1..=n)
+            .map(|i| (i, PathBuf::from(format!("/m/Rock/{i}.flac")), 1, 1, true))
+            .collect()
+    }
+
+    fn no_disco(ids: impl IntoIterator<Item = u64>) -> std::collections::HashSet<PathBuf> {
+        ids.into_iter().map(|i| PathBuf::from(format!("/m/Rock/{i}.flac"))).collect()
+    }
+
+    #[test]
+    fn scan_recusa_apagar_quando_nada_do_indice_esta_no_disco() {
+        // HD fora: a pasta do acervo aparece vazia, sem erro de leitura.
+        let plano = plan_deletions(&indice(2000), &no_disco([]), &scan::WalkFailures::default());
+        assert!(matches!(plano, Err(IndexerError::LibraryUnavailable { indexed: 2000, .. })));
+    }
+
+    #[test]
+    fn scan_recusa_quando_quase_nada_do_indice_esta_no_disco() {
+        // HD fora e um download caiu na pasta vazia e foi indexado: uma faixa
+        // presente não pode desarmar a trava e apagar as outras 1.999.
+        let plano = plan_deletions(&indice(2000), &no_disco([7]), &scan::WalkFailures::default());
+        assert!(matches!(plano, Err(IndexerError::LibraryUnavailable { indexed: 2000, .. })));
+    }
+
+    #[test]
+    fn scan_poupa_faixa_sob_pasta_que_nao_deu_para_ler() {
+        // 20 faixas em /m/Rock e 10 em /m/Rap. A varredura não leu /m/Rap e
+        // achou 19 de Rock: só a 20ª foi apagada de verdade.
+        let mut existentes = indice(20);
+        existentes.extend(
+            (101..=110).map(|i| (i, PathBuf::from(format!("/m/Rap/{i}.flac")), 1, 1, true)),
+        );
+        let mut falhas = scan::WalkFailures::default();
+        falhas.record(Some(Path::new("/m/Rap")));
+
+        let plano = plan_deletions(&existentes, &no_disco(1..=19), &falhas).unwrap();
+        assert_eq!(plano.delete, vec![20]);
+        assert_eq!(plano.spared, 10);
+    }
+
+    #[test]
+    fn scan_apaga_playlist_removida_de_proposito() {
+        // 189 de 2000 sumiram e o resto está no disco: remoção legítima.
+        let plano =
+            plan_deletions(&indice(2000), &no_disco(1..=1811), &scan::WalkFailures::default())
+                .unwrap();
+        assert_eq!(plano.delete, (1812..=2000).collect::<Vec<u64>>());
+        assert_eq!(plano.spared, 0);
+    }
+
+    #[test]
+    fn indice_pequeno_pode_sumir_inteiro() {
+        // Instalação nova ou acervo de teste: apagar tudo é plausível.
+        let plano =
+            plan_deletions(&indice(3), &no_disco([]), &scan::WalkFailures::default()).unwrap();
+        assert_eq!(plano.delete, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn indice_pequeno_sob_raiz_ilegivel_nao_e_apagado() {
+        // Erro de leitura sem caminho vale para a árvore inteira.
+        let mut falhas = scan::WalkFailures::default();
+        falhas.record(None);
+        let plano = plan_deletions(&indice(3), &no_disco([]), &falhas).unwrap();
+        assert!(plano.delete.is_empty());
+        assert_eq!(plano.spared, 3);
     }
 }
