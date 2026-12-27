@@ -478,7 +478,11 @@ Riso 2,9 ms, Nebula reduzida 4,4 ms, Tinta 8,4 ms).
   (`scenes/lavaModel.ts`, CPU, com regulador de cobertura por coluna). Dois passes
   (`scenes/lava.ts`): campo das elipses num buffer a 1/4 (RGBA16F, reserva RGBA8), refeito a
   cada 2 quadros (`FIELD_EVERY`), e pele em resolução cheia. Cor = rampa de calor em OKLCH
-  com claridade fixa (brasa L 0,33 a âmbar L 0,575; a capa dá matiz e croma). Som: grave vira
+  com claridade fixa (brasa L 0,21 a âmbar L 0,575 desde a 0.2.111, 27/12/2026; antes a brasa era
+  L 0,33 e o CEO achou a cera chapada no app: a razão claro/escuro da cera foi de 4:1 a 8:1 com
+  sombra mais funda, reflexo suave na borda de baixo (`PX_GLINT_*`) e teto de croma que desce com
+  a claridade (`DARK_C_KNEE`; tom escuro saturado sai da gama e salta no morph); pior caso de
+  área 0,213 em 42 instantes x 4 capas; a capa dá matiz e croma). Som: grave vira
   calor (envelope de 1,5 s), que acelera a cera até +50 % e a incha 4 %; médio aquece o
   miolo; kick = onda de calor que sobe da base; agudo não mexe. Medido na VM: brilho de área
   0,209 no pior caso (kick, capas limão e azul), média <= 0,06, cera 35-45 % da tela;

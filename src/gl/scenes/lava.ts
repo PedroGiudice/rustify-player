@@ -148,11 +148,19 @@ const ENC8_H = 0.25;
 const REF_ROWS = 1048;
 /** Aro fundo: largura em cima e nos lados. */
 const PX_RIM_TOP = 42;
-const PX_RIM_SIDE = 6;
+const PX_RIM_SIDE = 16;
 /** Borda clara e quente embaixo. */
 const PX_LIT = 34;
 /** Sombra de contato da frente sobre a de trás. */
 const PX_SHADOW = 28;
+/** Quanto a sombra de contato escurece a camada de trás (0..1). */
+const SHADOW_K = 0.5;
+/** Brilho da lâmpada na borda de baixo: distância para dentro da borda,
+    meia-largura (px a REF_ROWS) e ganho aditivo. Faixa estreita: o teto de
+    brilho é por área de 48 px, e a faixa clara já mora ali. */
+const PX_GLINT_AT = 22;
+const PX_GLINT_W = 18;
+const GLINT_GAIN = 0.2;
 /** Alcance do halo (a queda some em 3x isto). */
 const PX_HALO = 14;
 /** Translucidez: onde a frente cobre a de trás ela esquenta até isto, e
@@ -173,16 +181,18 @@ const EARLY_F = 0.08;
     fica em L 0,575 pelo teto de brilho das cenas (área <= 0,22): o calor vem
     do MATIZ, não do brilho. */
 export const LAVA_RAMP = [
-  { L: 0.33, dh: -15, c: 1.05 }, // brasa: fundo, borda de cima
-  { L: 0.43, dh: -7, c: 1.0 },
-  { L: 0.5, dh: 0, c: 1.0 }, // corpo, tom de ink
-  { L: 0.545, dh: 10, c: 0.98 },
+  { L: 0.21, dh: -15, c: 0.8 }, // brasa: fundo, borda de cima
+  { L: 0.3, dh: -7, c: 0.92 },
+  { L: 0.43, dh: 0, c: 1.0 }, // corpo, tom de ink
+  { L: 0.52, dh: 10, c: 0.98 },
   { L: 0.575, dh: 18, c: 0.92 }, // âmbar: miolo, borda de baixo
 ] as const;
 /** A camada de trás: L menor e mais para a brasa (nunca para o marrom). */
-export const LAVA_BACK_DL = 0.055;
+export const LAVA_BACK_DL = 0.07;
 const BACK_DH = -8;
 const C_MAX = 0.16;
+/** Abaixo desta claridade o teto de croma cai em proporção (ver lavaColors). */
+const DARK_C_KNEE = 0.38;
 /** O lado "quente" do círculo: girar para cá é ir para o âmbar (laranja ->
     amarelo, azul -> ciano, verde-limão -> amarelo); o oposto é a brasa. */
 const WARM_PIVOT = 100;
@@ -243,7 +253,11 @@ export function lavaColors(ink: ArrayLike<number>, ink2: ArrayLike<number>, out:
       const st = LAVA_RAMP[k];
       let h = rotateToward(a.h, WARM_PIVOT, st.dh + (back ? BACK_DH : 0));
       if (w2 > 0 && st.dh > 0) h = mixHue(h, mixHue(a.h, b.h, st.dh / 18), w2);
-      writeOklch(st.L - (back ? LAVA_BACK_DL : 0), Math.min(c * st.c * (back ? 1.05 : 1), C_MAX), h, out, (back * 5 + k) * 3);
+      // Tom escuro tem pouca cor disponível na tela (azul a L 0,23 não chega a
+      // croma 0,15): acima disso o encaixe na gama salta de um passo de matiz
+      // para o outro. O teto de croma desce com a claridade.
+      const L = st.L - (back ? LAVA_BACK_DL : 0);
+      writeOklch(L, Math.min(c * st.c * (back ? 1.05 : 1), C_MAX * Math.min(1, L / DARK_C_KNEE)), h, out, (back * 5 + k) * 3);
     }
   writeOklch(0.19, Math.min(a.c, 0.1), rotateToward(a.h, WARM_PIVOT, -10), out, 30);
   writeOklch(0.24, Math.min(a.c, 0.11), rotateToward(a.h, WARM_PIVOT, 12), out, 33);
@@ -433,7 +447,7 @@ vec3 rampB(float w) {
 float warmth(float f, float hb, vec2 n, float d, float k, float base, float big) {
   float th = clamp((f - 1.0) * ${(1 / 1.5).toFixed(4)}, 0.0, 1.0);
   // degradê por corpo, de baixo para cima, bem marcado; e o miolo grosso
-  float w = base + 0.2 * th - 0.42 * clamp(hb, -1.0, 1.0) + uMidHeat * th;
+  float w = base + 0.2 * th - 0.5 * clamp(hb, -1.0, 1.0) + uMidHeat * th;
   // aro pela direção da luz (de baixo): só onde o campo ainda sobe da borda
   // (dentro da massa, d = (f-1)/|g| "acusa" borda onde não há)
   float near = clamp((2.4 - f) * 0.714, 0.0, 1.0);
@@ -441,7 +455,7 @@ float warmth(float f, float hb, vec2 n, float d, float k, float base, float big)
   float down = max(n.y, 0.0);
   float rr = clamp(1.0 - d / ((${PX_RIM_SIDE.toFixed(1)} + ${(PX_RIM_TOP - PX_RIM_SIDE).toFixed(1)} * up) * k), 0.0, 1.0);
   float ll = clamp(1.0 - d / (${PX_LIT.toFixed(1)} * k), 0.0, 1.0);
-  w -= rr * rr * (1.0 - down) * near * big * (0.15 + 0.35 * up);
+  w -= rr * rr * (1.0 - down) * near * big * (0.22 + 0.38 * up);
   w += ll * ll * down * near * 0.45;
   return clamp(w, 0.0, 1.0);
 }
@@ -497,12 +511,17 @@ void main() {
   float shDir = 0.2 + 0.8 * max(-nA.y, 0.0);
   float sh = (1.0 - smoothstep(0.0, ${PX_SHADOW.toFixed(1)} * k, outD.x)) * big.x * shDir;
   float wb = warmth(F.y, Hb.y, nB, D.y, k, base, big.y);
-  col = mix(col, rampB(wb) * (1.0 - 0.34 * sh * sh), A.y);
+  col = mix(col, rampB(wb) * (1.0 - ${SHADOW_K.toFixed(2)} * sh * sh), A.y);
   // frente por cima; translucidez onde cobre a de trás: cresce devagar para
   // dentro dela (~40 px), senão a borda de trás virava um 2º contorno
   float wf = warmth(F.x, Hb.x, nA, D.x, k, base, big.x);
   wf = min(1.0, wf + ${TRANSLUCENT_HEAT.toFixed(2)} * clamp(D.y / (${PX_TRANSLUCENT.toFixed(1)} * k), 0.0, 1.0));
   col = mix(col, rampF(wf), A.x);
+  // brilho da lâmpada: faixa estreita logo para dentro da borda de baixo,
+  // só em corpo grande e onde o campo ainda sobe da borda (ver warmth)
+  float gd = clamp(1.0 - abs(D.x - ${PX_GLINT_AT.toFixed(1)} * k) / (${PX_GLINT_W.toFixed(1)} * k), 0.0, 1.0);
+  float gn = clamp((2.4 - F.x) * 0.714, 0.0, 1.0) * max(nA.y, 0.0);
+  col += A.x * big.x * gd * gd * (3.0 - 2.0 * gd) * gn * gn * gn * ${GLINT_GAIN.toFixed(2)} * mix(uRampF[4], vec3(1.0), 0.35);
 
   col *= 1.0 + ${LAVA_KICK_GAIN.toFixed(3)} * glow;
   col += (h21(gl_FragCoord.xy) - 0.5) / 255.0;    // dither de meio degrau
