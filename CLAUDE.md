@@ -509,6 +509,26 @@ Riso 2,9 ms, Nebula reduzida 4,4 ms, Tinta 8,4 ms).
   navegador): GPU ocupada não aparece no `loadavg` (o protótipo, medido com vídeo tocando, deu
   13,7 ms). Histórico, variantes descartadas e pendências:
   `docs/contexto/20122026-cena-lava.md`.
+  **Bolhas só nas bordas (0.2.113, 30/12/2026; pedido do CEO)**: toda bolha nasce e morre na
+  borda de cima ou na de baixo, nunca no meio. Cabeça solta, corpo solto e gotinhas atravessam
+  até passar da borda oposta e achatam contra ela (`sink`); broto e corpo solto nascem abaixo
+  da borda. A pele do shader desloca a imagem até 5 % do lado menor, então nascer e morrer
+  acontecem ALÉM dessa faixa: `LAVA_WARP` (`lavaModel.ts`) é a fonte única, o shader lê dela
+  e as margens (`EDGE_SINK`, `DROP_OUT`, `RECEDE_Y`, `LOOSE_BIRTH_Y`) derivam dela; mexer na
+  amplitude da pele sem isso reabre o defeito. Velocidade de cruzeiro igual à de antes,
+  acelerando só quando a travessia não cabe no ciclo (`crossingSpeed`, `CYCLE_FILL`): deitada
+  não muda, em pé a cabeça vai a 0,10-0,14 e o corpo solto a 0,047-0,088 lado menor por
+  segundo (até 2x). Teste (`lavaModel.test.ts`, "nascer e morrer só nas bordas"): componentes
+  conexos de cera por camada, seguidos entre quadros, na borda nominal e nas duas deslocadas
+  pela pele. Custa ~33 s do vitest; sob carga da VM pode estourar o teto de 120 s.
+  **Variantes de visual, temporárias (0.2.113)**: Tweaks > Fundo > Visual, só com a cena Lava
+  (`lavaLook`: `original` padrão, `glass` Vidro, `contour` Contorno, `matte` Fosca; lista em
+  `LAVA_LOOKS`, `gl/meta.ts`). Mesma geometria, um programa de pele por variante
+  (`lavaLookColors`, `lookSkin` em `lava.ts`); a Original segue no shader de antes. Pedido do
+  CEO ("parece coisa de console anos 2000"): a que ele escolher vira a pele única e as outras
+  SAEM do código, com o seletor. O celular não escreve `lavaLook` e fica na Original. Brilho
+  no pior caso dentro do orçamento (área: Vidro 0,142, Contorno 0,052, Fosca 0,198); custo só
+  medido na VM (as três abaixo da Original), não na cmr-auto. gl-bench: `lava=<visual>|all`.
 - `src/gl/meta.ts` NAO importa codigo de GL (nomes das cenas +
   `glStatus`); e o que store e Tweaks consomem. O componente pesado
   (`components/GlBackground.tsx`) entra por `lazy()` no App e quem roda
@@ -576,6 +596,25 @@ Riso 2,9 ms, Nebula reduzida 4,4 ms, Tinta 8,4 ms).
   partir do proprio buffer (9,5 ms). Linha e ponto NAO entram no direto
   (a 1/4 o brilho sobe 2-4x). Lorem segue no caminho cheio (16,4-17 ms
   no bench sem sync, o risco do aceite no ambient).
+- **O desfoque do fundo é knob (0.2.113, 30/12/2026)**: Tweaks > Fundo >
+  Desfoque (`bgBlur`, 0 a 16 px, padrão 8 = `AMBIENT_BLUR_PX`). Vale nos
+  dois motores e só fora do Tocando agora; saturação 0,9 e ganho 0,8 não
+  mudam, nem o vidro da interface. WebGL: `GlEngine.setAmbientBlur` (o
+  host lê `opts.blur` a cada quadro). O kernel tem piso de 4 px
+  (`AMBIENT_BLUR_FLOOR_PX`): abaixo dele o motor mistura a cena nítida
+  com a desfocada (`planAmbientBlur`, `mix` = px/4; de 1 a 3 px é
+  mistura, não desfoque menor) e por isso desliga os atalhos do ambient
+  parado (`ambientDirect`, `maxRows`): Tinta, Nébula e Lava voltam a
+  desenhar em tela cheia, mais caro (não medido na cmr-auto), e o painel
+  avisa nessas três (`SCENE_AMBIENT_SHORTCUT` em `gl/meta.ts`, conferida
+  contra o registro em `meta.test.ts`: cena nova com atalho entra na
+  lista). Acima de ~12 px o par H+V roda duas vezes (`ambientRounds`:
+  cada rodada cobre até σ 3,2 texels do buffer a 1/4; o corte do kernel
+  entrega até 4 % menos que o pedido perto desse teto). 2D:
+  `filter: blur(var(--bg-blur, 8px))`, com a var gravada INLINE no
+  `.app-bg` (`App.tsx`), nunca no `:root` (`system.test.ts` trava).
+  Conferido no ui-lab da VM em 0, 3, 8 e 16 px nos dois motores; fps no
+  app com o knob fora de 8 não medido.
 - Falha de contexto WebGL nao deixa tela preta: `glStatus.ok === false` e
   o App reassume o 2D sozinho; o motivo aparece no painel. Religar o
   motor chama `resetGlStatus()`.
