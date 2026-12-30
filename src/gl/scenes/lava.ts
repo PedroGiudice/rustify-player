@@ -73,6 +73,7 @@ import {
   LAVA_ELLS,
   LAVA_S,
   LAVA_T,
+  LAVA_WARP,
   createLavaModel,
   fitLava,
   lavaDeformed,
@@ -125,10 +126,11 @@ export const LAVA_MID_HEAT = 0.12;
 const KICK_WAVE_V = 0.8;
 const KICK_WAVE_TAU = 0.9;
 export const LAVA_KICK_GAIN = 0.03;
-/** Deformação de domínio: amplitude (lado menor), frequência espacial e o
-    período (s de vídeo) do caminho circular no ruído. Circular para ser
-    periódico: o tempo do ruído não cresce sem limite numa sessão longa. */
-const WARP_AMP = 0.05;
+/** Deformação de domínio: amplitude (lado menor; mora no modelo, que mata e
+    faz nascer os corpos além dela), frequência espacial e o período (s de
+    vídeo) do caminho circular no ruído. Circular para ser periódico: o
+    tempo do ruído não cresce sem limite numa sessão longa. */
+const WARP_AMP = LAVA_WARP;
 const WARP_FREQ = 1.6;
 const WARP_PERIOD = 157;
 /** O campo é calculado a 1/FIELD_SCALE da saída por eixo... */

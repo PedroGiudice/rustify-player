@@ -17,6 +17,9 @@ import {
   E_STALK,
   LAVA_ELLS,
   LAVA_PER_EM,
+  LAVA_S,
+  LAVA_T,
+  LAVA_WARP,
   configureLava,
   createLavaModel,
   fitLava,
@@ -204,9 +207,11 @@ describe("repetível, limites e sessão longa", () => {
         }
     }
     // o 2º lóbulo de um monte da ponta pode passar 2-3 % da borda do lado; os
-    // montes têm o centro até 0,06 além da borda (por baixo dela, de propósito)
+    // montes têm o centro até 0,06 além da borda (por baixo dela, de propósito);
+    // o broto da haste nasce ABAIXO da borda (regra das bolhas, 30/12/2026) e,
+    // no primeiro quadro em que tem tamanho para ser desenhado, está a ~0,09
     expect(worstX).toBeLessThanOrEqual(0.03);
-    expect(worstY).toBeLessThanOrEqual(0.075);
+    expect(worstY).toBeLessThanOrEqual(0.1);
   }, SIM_TIMEOUT);
 
   it("em pé é a mesma lâmpada (vertical), com 2 emissores por camada em vez de 4", () => {
@@ -253,9 +258,15 @@ describe("cobertura (meta do CEO: 35-45 %, coluna >= 12 %, borda >= 35 % livre)"
    * menor): na mesma janela de 60 s, a máscara do gl-bench e esta grade
    * diferem em até ~3 pontos de cobertura, por isso a tolerância.
    * A meta "toda amostra" NÃO fecha em 5 min (fecha nos 60 s do gl-bench):
-   * aqui trava o que existe, 3-7 % das amostras fora e nunca longe da faixa.
+   * aqui trava o que existe, e nunca longe da faixa. Desde 30/12/2026 os
+   * corpos atravessam a borda oposta (regra das bolhas) e, enquanto entram,
+   * ocupam borda: deitada 2 de 150 amostras fora, cera de 36,0 a 46,8 %,
+   * borda livre mínima 35 % embaixo e 32 % em cima; em pé 13 de 150, cera de
+   * 31,3 a 45,8 %, bordas 41 % e 29,5 % (uma amostra: uma cabeça de 42 % da
+   * largura da tela entrando sobre o monte). O piso da borda em pé fica em
+   * 28 % até a cena ser afinada no S24 (docs/contexto/20122026-cena-lava.md).
    */
-  it.each([["deitada", LAND], ["em pé", PORT]] as const)("%s, 5 min", (_n, [ex, ey]) => {
+  it.each([["deitada", LAND, 0.3], ["em pé", PORT, 0.28]] as const)("%s, 5 min", (_n, [ex, ey], freeEdge) => {
     const m = fresh(ex, ey);
     let tau = 0;
     const tot: number[] = [], col: number[] = [], bot: number[] = [], top: number[] = [];
@@ -274,9 +285,230 @@ describe("cobertura (meta do CEO: 35-45 %, coluna >= 12 %, borda >= 35 % livre)"
     expect(Math.min(...tot)).toBeGreaterThan(0.28);
     expect(Math.max(...tot)).toBeLessThan(0.5);
     expect(Math.min(...col)).toBeGreaterThan(0.1);
-    expect(Math.min(...bot)).toBeGreaterThanOrEqual(0.3);
-    expect(Math.min(...top)).toBeGreaterThanOrEqual(0.3);
+    expect(Math.min(...bot)).toBeGreaterThanOrEqual(freeEdge);
+    expect(Math.min(...top)).toBeGreaterThanOrEqual(freeEdge);
   }, SIM_TIMEOUT);
+});
+
+/* ---------- nascer e morrer só nas bordas de cima e de baixo ---------- */
+
+/*
+ * Regra do CEO (30/12/2026): "todas nascem e morrem das horizontais superior
+ * ou inferior". Nenhuma bolha pode aparecer do nada nem sumir no meio da tela.
+ *
+ * Medido como o olho vê: a cada ~0,09 s de vídeo a cera de CADA camada vira
+ * componentes conexos numa grade (célula de ~1 % do lado menor, 11 px a 1048
+ * linhas) e os componentes são seguidos de um quadro para o outro pela
+ * sobreposição de células. Separar-se de um corpo (o pescoço que rompe) e
+ * fundir-se com outro não é nascer nem morrer. Nascer = componente sem
+ * antepassado; morrer = componente sem descendente. Os dois só valem tocando
+ * a primeira ou a última linha da grade (a borda de baixo ou a de cima).
+ *
+ * A imagem não é o modelo: a pele do shader desloca a cera até LAVA_WARP
+ * (5 % do lado menor) para qualquer lado, então a borda que se VÊ pode estar
+ * até isso para dentro ou para fora da borda do modelo. `margin` move as duas
+ * bordas da grade juntas (positivo = para fora): a regra tem de valer nos
+ * dois extremos, +LAVA_WARP e -LAVA_WARP, além da borda nominal.
+ * Componente que nunca passou de MIN_CELLS células é cintilação da grade
+ * (o fiapo do pescoço no quadro do rompimento), não bolha. A sobreposição
+ * aceita uma célula de folga: em pé a gotinha anda uma célula inteira entre
+ * dois quadros da medição e tem ~1 célula de raio.
+ */
+const CELL = 1 / 96;
+const MIN_CELLS = 4;
+/** 3 min de relógio = 117 s de vídeo: 4 a 5 ciclos de cada emissor e pelo
+    menos 2 do corpo solto mais lento (49 s). Com a VM calma cada rodada leva
+    ~8 s; sob carga (duas compilações juntas) já triplicou. As rodadas nas
+    bordas deslocadas pela pele são mais curtas (100 s: 2 ciclos do emissor
+    mais lento). */
+const STRAY_SECONDS = 180;
+const STRAY_EDGE_SECONDS = 100;
+const STRAY_TIMEOUT = 120_000;
+
+interface Origin { free: boolean; peak: number; flagged: boolean }
+interface Stray { kind: "nasce" | "some"; tau: number; layer: number; x: number; y: number; cells: number; who: string }
+
+const PARTS = ["monte", "monte", "haste", "haste", "pescoço/gotinha", "cabeça", "gotinha 2"];
+/** Nome da elipse da camada `s` mais próxima do ponto (para a mensagem). */
+function nearestPart(m: LavaModel, s: number, x: number, y: number): string {
+  let best = -1, bd = Infinity;
+  for (let e = 0; e < LAVA_ELLS; e++) {
+    const q = ell(m, s, e);
+    if (!q) continue;
+    const d = Math.hypot(q.x - x, q.y - y);
+    if (d < bd) { bd = d; best = e; }
+  }
+  if (best < 0) return "nada";
+  const loose = best - (LAVA_ELLS - 8);
+  return loose >= 0 ? `corpo solto ${loose}` : `${PARTS[best % LAVA_PER_EM]} do emissor ${Math.floor(best / LAVA_PER_EM)}`;
+}
+
+/** Cera da camada `s` na grade (1 = cera), pelas mesmas contas do lavaField. */
+function rasterLayer(m: LavaModel, s: number, gx: number, gy: number, f: Float32Array, yBase = 0): void {
+  f.fill(0);
+  const reach = Math.sqrt(LAVA_S);
+  for (let e = 0; e < LAVA_ELLS; e++) {
+    const b = s * LAVA_ELLS * 4 + 4 * e;
+    const cy = m.out[b + 1];
+    if (cy < -40) continue;
+    const cx = m.out[b], ix = m.out[b + 2], iy = m.out[b + 3];
+    const i0 = Math.max(0, Math.floor((cx - reach / ix + m.ex / 2) / CELL));
+    const i1 = Math.min(gx - 1, Math.ceil((cx + reach / ix + m.ex / 2) / CELL));
+    const j0 = Math.max(0, Math.floor((cy - reach / iy - yBase) / CELL));
+    const j1 = Math.min(gy - 1, Math.ceil((cy + reach / iy - yBase) / CELL));
+    for (let j = j0; j <= j1; j++) {
+      const dy = (yBase + (j + 0.5) * CELL - cy) * iy;
+      for (let i = i0; i <= i1; i++) {
+        const dx = ((i + 0.5) * CELL - m.ex / 2 - cx) * ix;
+        const t = 1 - (dx * dx + dy * dy) / LAVA_S;
+        if (t > 0) f[j * gx + i] += t * t * t;
+      }
+    }
+  }
+}
+
+/** Rotula os componentes (vizinhança de 4) e devolve os dados de cada um. */
+function labelLayer(f: Float32Array, gx: number, gy: number, lab: Int32Array) {
+  lab.fill(-1);
+  const comps: { cells: number; edge: boolean; sx: number; sy: number }[] = [];
+  const stack: number[] = [];
+  for (let start = 0; start < gx * gy; start++) {
+    if (lab[start] !== -1 || f[start] < LAVA_T) continue;
+    const id = comps.length;
+    const c = { cells: 0, edge: false, sx: 0, sy: 0 };
+    comps.push(c);
+    lab[start] = id;
+    stack.push(start);
+    while (stack.length) {
+      const q = stack.pop()!;
+      const i = q % gx, j = (q - i) / gx;
+      c.cells++;
+      c.sx += i;
+      c.sy += j;
+      if (j === 0 || j === gy - 1) c.edge = true;
+      if (i > 0 && lab[q - 1] === -1 && f[q - 1] >= LAVA_T) { lab[q - 1] = id; stack.push(q - 1); }
+      if (i < gx - 1 && lab[q + 1] === -1 && f[q + 1] >= LAVA_T) { lab[q + 1] = id; stack.push(q + 1); }
+      if (j > 0 && lab[q - gx] === -1 && f[q - gx] >= LAVA_T) { lab[q - gx] = id; stack.push(q - gx); }
+      if (j < gy - 1 && lab[q + gx] === -1 && f[q + gx] >= LAVA_T) { lab[q + gx] = id; stack.push(q + gx); }
+    }
+  }
+  return comps;
+}
+
+/** Roda `seconds` de relógio da cena e devolve toda bolha que nasceu ou sumiu
+    sem tocar a borda de cima nem a de baixo. `margin`: as duas bordas da
+    janela medida, deslocadas para fora (+) ou para dentro (-) do modelo. */
+function strays(ex: number, ey: number, seconds: number, inflate = 1, margin = 0): Stray[] {
+  const m = fresh(ex, ey);
+  const yBase = -margin;
+  const gx = Math.round(ex / CELL), gy = Math.round((ey + 2 * margin) / CELL);
+  const f = new Float32Array(gx * gy);
+  const out: Stray[] = [];
+  const prevLab = [new Int32Array(gx * gy).fill(-1), new Int32Array(gx * gy).fill(-1)];
+  const curLab = [new Int32Array(gx * gy), new Int32Array(gx * gy)];
+  let prevOrigin: Origin[][] = [[], []];
+  let prevComps: ReturnType<typeof labelLayer>[] = [[], []];
+  let tau = 0;
+  const steps = Math.round(seconds * 30);
+  for (let k = 1; k <= steps; k++) {
+    stepLavaModel(m, (tau += STEP), inflate);
+    if (k % 4 !== 0) continue;
+    for (let s = 0; s < 2; s++) {
+      rasterLayer(m, s, gx, gy, f, yBase);
+      const lab = curLab[s];
+      const comps = labelLayer(f, gx, gy, lab);
+      const was = prevLab[s];
+      // antepassados (o maior manda na linhagem) e quem deixou descendente
+      const parent = new Int32Array(comps.length).fill(-1);
+      const survived = new Uint8Array(prevComps[s].length);
+      for (let q = 0; q < gx * gy; q++) {
+        const b = lab[q];
+        if (b < 0) continue;
+        const i = q % gx, j = (q - i) / gx;
+        for (let dj = -1; dj <= 1; dj++) {
+          if (j + dj < 0 || j + dj >= gy) continue;
+          for (let di = -1; di <= 1; di++) {
+            if (i + di < 0 || i + di >= gx) continue;
+            const a = was[q + dj * gx + di];
+            if (a < 0) continue;
+            survived[a] = 1;
+            if (parent[b] < 0 || prevComps[s][a].cells > prevComps[s][parent[b]].cells) parent[b] = a;
+          }
+        }
+      }
+      const origin: Origin[] = comps.map((c, id) =>
+        parent[id] >= 0 ? prevOrigin[s][parent[id]] : { free: !c.edge, peak: 0, flagged: false },
+      );
+      const first = k === 4; // o primeiro quadro não tem passado: nada "nasce" nele
+      comps.forEach((c, id) => {
+        const o = origin[id];
+        if (first) o.free = false;
+        if (c.cells > o.peak) o.peak = c.cells;
+        if (o.free && !o.flagged && o.peak >= MIN_CELLS) {
+          o.flagged = true;
+          const x = (c.sx / c.cells + 0.5) * CELL - ex / 2, y = yBase + (c.sy / c.cells + 0.5) * CELL;
+          out.push({ kind: "nasce", tau, layer: s, x, y, cells: c.cells, who: nearestPart(m, s, x, y) });
+        }
+      });
+      prevComps[s].forEach((c, id) => {
+        if (survived[id] || c.edge) return;
+        const o = prevOrigin[s][id];
+        if (o.peak < MIN_CELLS) return;
+        const x = (c.sx / c.cells + 0.5) * CELL - ex / 2, y = yBase + (c.sy / c.cells + 0.5) * CELL;
+        out.push({ kind: "some", tau, layer: s, x, y, cells: o.peak, who: `${c.cells} células, perto de ${nearestPart(m, s, x, y)}` });
+      });
+      prevOrigin[s] = origin;
+      prevComps[s] = comps;
+      curLab[s] = was;
+      prevLab[s] = lab;
+    }
+  }
+  return out;
+}
+
+/** Resumo legível das violações (a mensagem do teste que falha). */
+function describeStrays(list: Stray[], ey: number): string {
+  if (!list.length) return "nenhuma";
+  const head = list.slice(0, 12).map((v) => {
+    const edge = Math.min(v.y, ey - v.y);
+    return `${v.kind} em tau=${v.tau.toFixed(1)}s camada ${v.layer} x=${v.x.toFixed(2)} a ${(100 * edge / ey).toFixed(0)}% da borda, pico de ${v.cells} células (${v.who})`;
+  });
+  return `${list.length} bolhas fora da regra; primeiras: ${head.join(" | ")}`;
+}
+
+describe("toda bolha nasce e morre na borda de cima ou na de baixo", () => {
+  it("o raster do teste é o mesmo campo do lavaField", () => {
+    const m = fresh(...LAND);
+    for (let k = 0; k < 300; k++) stepLavaModel(m, k * STEP, 1);
+    const gx = Math.round(m.ex / CELL), gy = Math.round(m.ey / CELL);
+    const f = new Float32Array(gx * gy);
+    for (let s = 0; s < 2; s++) {
+      rasterLayer(m, s, gx, gy, f);
+      for (const [i, j] of [[10, 5], [80, 40], [120, 90], [40, 60], [160, 20]]) {
+        const want = lavaField(m, s, (i + 0.5) * CELL - m.ex / 2, (j + 0.5) * CELL);
+        expect(f[j * gx + i] / LAVA_T).toBeCloseTo(want, 4);
+      }
+    }
+  });
+
+  it.each([["deitada", LAND], ["em pé", PORT]] as const)("%s, 3 min: nenhuma bolha nasce nem some no meio da tela", (_n, [ex, ey]) => {
+    const list = strays(ex, ey, STRAY_SECONDS);
+    expect(describeStrays(list, ey)).toBe("nenhuma");
+  }, STRAY_TIMEOUT);
+
+  // A pele do shader põe a borda visível até LAVA_WARP para dentro ou para
+  // fora da do modelo: nos dois extremos, deitada e em pé; a de fora com a
+  // cera inchada pelo grave (calor no máximo).
+  it.each([
+    ["deitada, borda vista por dentro", LAND, -LAVA_WARP, 1],
+    ["deitada, borda vista por fora e cera inchada", LAND, LAVA_WARP, 1.04],
+    ["em pé, borda vista por dentro e cera inchada", PORT, -LAVA_WARP, 1.04],
+    ["em pé, borda vista por fora", PORT, LAVA_WARP, 1],
+  ] as const)("%s: a regra continua valendo", (_n, [ex, ey], margin, inflate) => {
+    expect(LAVA_WARP).toBe(0.05);
+    const list = strays(ex, ey, STRAY_EDGE_SECONDS, inflate, margin);
+    expect(describeStrays(list, ey)).toBe("nenhuma");
+  }, STRAY_TIMEOUT);
 });
 
 describe("troca de tela: o fundo desfocado é a mesma lâmpada", () => {

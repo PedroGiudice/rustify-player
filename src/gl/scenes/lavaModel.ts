@@ -8,9 +8,21 @@
 
    O CICLO, por emissor (o que o vídeo mostra):
      a haste sobe do monte com a cabeça em bulbo, o pescoço afina, a cabeça
-     se solta e sobe até o monte do outro lado, onde encosta e é absorvida
-     (o monte cresce para cima); no rompimento sobram uma ou duas gotinhas;
-     a haste que ficou recolhe até um bulbo pequeno e volta ao monte.
+     se solta e sobe até a borda do outro lado, onde entra e some (o monte
+     de lá cresce para cima); no rompimento sobram uma ou duas gotinhas, que
+     seguem a cabeça até a mesma borda; a haste que ficou recolhe até um
+     bulbo pequeno e volta para a borda de onde saiu.
+
+   REGRA DO CEO (30/12/2026): toda bolha nasce e morre na borda de cima ou
+   na de baixo; nenhuma aparece do nada nem some no meio da tela. Na
+   prática: o broto e o corpo solto saem DA borda (crescem a partir dela,
+   não acima dela); a cabeça, o corpo solto e as gotinhas atravessam até a
+   borda oposta e passam dela (a cabeça e o corpo solto se achatam contra a
+   borda enquanto entram); a haste recolhe até abaixo da borda. Até a
+   0.2.111 as gotinhas encolhiam até sumir a ~40 % da altura e os corpos
+   que chegavam encolhiam parados a 19 % da borda oposta. O teste
+   "toda bolha nasce e morre na borda" (lavaModel.test.ts) segue os
+   componentes de cera na grade e trava a regra, deitada e em pé.
    Duas camadas que nunca se somam: A (frente) é o que sobe da base, B
    (trás) o que desce do topo, espelhado em y. Mais corpos soltos por
    camada, que brotam de um monte e flutuam até o outro lado.
@@ -100,22 +112,66 @@ export function lavaEmitterCount(ex: number): number {
 
 /* ---------- o ciclo, em segundos de VÍDEO e lados menores ---------- */
 
+/** A pele do shader (lava.ts) desenha a cera numa coordenada deformada: a
+    imagem sai deslocada até este tanto (lados menores) em relação ao modelo.
+    A borda que se VÊ pode estar, portanto, até este tanto para dentro ou
+    para fora da borda do modelo: tudo o que nasce ou morre "na borda" nasce
+    e morre ALÉM dessa faixa (EDGE_SINK, DROP_OUT, RECEDE_Y, BUD_DROP,
+    LOOSE_BIRTH_Y), senão a regra do CEO valeria no modelo e falharia na
+    tela. O shader lê a amplitude daqui. */
+export const LAVA_WARP = 0.05;
+
 /** Raiz da haste, dentro do monte. */
 const Y0 = 0.04;
-/** A cabeça sobe ~7 % da altura por segundo no vídeo. */
+/** A cabeça sobe ~7 % do lado menor por segundo no vídeo. É a velocidade
+    de cruzeiro; quando a travessia inteira (cabeça e gotinhas até a borda
+    oposta) não cabe no ciclo do emissor, ela sobe só o necessário para
+    caber (ver CYCLE_FILL). Deitada cabe sempre e nada muda; em pé (411x891,
+    altura 2,17) a cabeça levava ~30 s para atravessar um ciclo de 22 a
+    30 s e sumia no meio da tela na virada. */
 export const HEAD_V = 0.07;
+/** Fração do ciclo em que tudo o que o emissor soltou já saiu pela borda
+    oposta. O resto é folga para o monte de lá "digerir" (nada salta na
+    virada do ciclo). */
+const CYCLE_FILL = 0.93;
 /** O pescoço afina por ~1,5 s no vídeo; a cabeça anda a metade. */
 export const NECK_S = 1.5;
 const NECK_V = 0.5;
-/** Folga entre o centro da cabeça que chega e a borda oposta (0,2 deixava os
-    corpos maiores encostarem na borda de cima). */
+/** Distância da borda oposta em que o monte de lá começa a "receber" o corpo
+    que chega (o sinal de absorção); o corpo não para: segue até a borda. */
 const CONTACT_GAP = 0.24;
-/** Absorção pelo monte do outro lado (s), e o tempo de "digestão". */
-export const ABSORB_S = 3.2;
+/** O corpo que chega segue até o centro passar este tanto ALÉM da borda
+    oposta (fora do alcance da pele do shader). No caminho, quando o topo
+    dele alcança esse ponto, fica preso ali e o corpo se achata contra a
+    borda (a base sobe ao dobro da velocidade) até a altura zerar: ele toca
+    a borda antes de mudar de forma e morre NELA, inteiro fora da tela no
+    último quadro. */
+const EDGE_SINK = LAVA_WARP + 0.01;
+/** Quanto o corpo estreita enquanto é engolido (não se espalha pela borda
+    livre), e o tempo de "digestão" do monte que o recebe. */
+const EDGE_NARROW = 0.4;
 const DIGEST_S = 2.2;
-/** A haste que ficou recolhe em (s); a cabeça e a haste brotam em (s). */
+/** As gotinhas do rompimento seguem a cabeça a esta fração da velocidade
+    dela. A segunda sai de dentro da primeira: cresce em DROP_GROW_S e só
+    depois se afasta (em DROP_APART_S), já do tamanho final. */
+const DROP_V = 0.85;
+const DROP_GROW_S = 0.35;
+const DROP_APART_S = 1.1;
+/** A segunda gotinha fica este tanto atrás da primeira; as duas morrem com
+    o centro este tanto além da borda oposta: a faixa da pele mais o raio
+    da gotinha (~0,017) e folga, já fora da tela. */
+const DROP_LAG = 0.034;
+const DROP_OUT = LAVA_WARP + 0.03;
+/** A haste que ficou recolhe em (s), até este y (abaixo da borda e da faixa
+    da pele); a cabeça e a haste brotam em (s). */
 const RECEDE_S = 3.5;
+const RECEDE_Y = -(LAVA_WARP + 0.03);
 const BUD_S = 2.5;
+/** O broto começa este tanto ABAIXO de onde vai ficar e sobe enquanto
+    cresce: a cabeça (que nasce em Y0 + 0,06) parte de 0,06 abaixo da borda,
+    fora da faixa da pele, e o que aparece sempre atravessou a linha da
+    borda, mesmo onde não há monte. */
+const BUD_DROP = 0.16;
 /** Raios da haste (base, meio, pescoço) antes do calombo sorteado. */
 const STALK_RX0 = 0.068;
 const STALK_RX1 = 0.052;
@@ -128,9 +184,28 @@ const STALK_F2 = 0.8;
     repouso, que cobre a digestão (nada salta na virada do ciclo). */
 const MIN_PERIOD = 22;
 const LOOSE_MIN_PERIOD = 28;
+/** Velocidade de cruzeiro do corpo solto; como a da cabeça, sobe só o
+    necessário quando a travessia não cabe no ciclo (em pé). */
 const LOOSE_V = 0.04;
 const LOOSE_EMERGE_S = 4;
 const LOOSE_FREE_Y = 0.24;
+/** O corpo solto nasce aqui (abaixo da borda e da faixa da pele), com
+    tamanho zero, e cresce enquanto sobe até LOOSE_FREE_Y. */
+const LOOSE_BIRTH_Y = -(LAVA_WARP + 0.02);
+/** Chegada do corpo solto: entre estas duas distâncias da borda oposta ele
+    deriva LOOSE_HOME_PULL do que falta até o monte de chegada e entra na
+    borda onde o monte já está (deitada a janela é quase a subida inteira,
+    uma curva em S suave como a da cabeça; em pé, só o último terço).
+    Entrando onde a borda está livre, três
+    chegadas juntas deixavam só 21 % da borda de baixo sem cera (a meta é
+    35 %). Simulação de 5 min (grade 96, amostra a cada 2 s), amostras fora
+    de 35-45 % e menor borda livre: sem derivar, 6 de 150 deitada e 21 %;
+    derivando tudo (1,0), 15 de 150 e 34 % (cera sobre cera não conta e o
+    regulador oscila); com 0,75, 5 de 150 deitada e 12 em pé, bordas de
+    35 % (deitada) e 39 % (em pé). */
+const LOOSE_HOME_FROM = 0.75;
+const LOOSE_HOME_TO = 0.18;
+const LOOSE_HOME_PULL = 0.75;
 
 /** Escala dos corpos em relação aos montes, pelo aspecto (medida ao longo de
     16 s de vídeo): em pé 1,24; deitada 1,3. O regulador ajusta em cima. */
@@ -164,7 +239,8 @@ const REG_MIN = 0.72;
 const REG_MAX = 1.5;
 /** Perto das bordas de cima e de baixo o fator não age (a borda livre é dos
     montes): nada até REG_EDGE do lado menor, inteiro a partir de
-    REG_EDGE + REG_EDGE_RAMP. A cabeça que chega encosta a 0,24 da borda. */
+    REG_EDGE + REG_EDGE_RAMP. A cabeça que chega começa a entrar na borda a
+    0,24 dela. */
 const REG_EDGE = 0.2;
 const REG_EDGE_RAMP = 0.25;
 /** O corpo solto anda só esta fração do caminho até o monte de chegada: sobe
@@ -222,6 +298,9 @@ export interface LavaModel {
   /** Corpo solto: ciclo em curso e x onde brotou. */
   looseK: Float64Array;
   looseX: Float64Array;
+  /** 1 = elipse a caminho da borda oposta (cabeça solta, corpo solto): é
+      achatada contra a borda quando a alcança (ver EDGE_SINK). */
+  sink: Uint8Array;
 }
 
 export function createLavaModel(): LavaModel {
@@ -250,6 +329,7 @@ export function createLavaModel(): LavaModel {
     lastTau: NaN,
     looseK: new Float64Array(2 * LAVA_LOOSE).fill(NaN),
     looseX: new Float64Array(2 * LAVA_LOOSE),
+    sink: new Uint8Array(2 * LAVA_ELLS),
   };
 }
 
@@ -382,6 +462,21 @@ function phase(tau: number, period: number, offset: number): void {
   phT = (x - phK) * period;
 }
 
+/** Velocidade de quem atravessa a tela: a de cruzeiro, ou a menor que ainda
+    completa `path` dentro de CYCLE_FILL do ciclo (`lead` = tempo do ciclo
+    que não é travessia). */
+function crossingSpeed(cruise: number, path: number, period: number, lead: number): number {
+  return Math.max(cruise, path / (CYCLE_FILL * period - lead));
+}
+
+/** Quanto o monte de chegada cresce por um corpo em `y`: sobe enquanto ele
+    vai do contato à borda, decai depois que saiu (`after` > 0, em s) e zera
+    antes da virada do ciclo (`left` = s que faltam). */
+function absorbSignal(y: number, yContact: number, yEdge: number, after: number, left: number): number {
+  const a = clamp01((y - yContact) / (yEdge - yContact));
+  return (after < 0 ? sm(a) : Math.exp(-after / DIGEST_S)) * sm(left / 2);
+}
+
 /* Saídas escalares do emissor sem alocar objeto. */
 let emAbsorb = 0;
 let emTarget = 0;
@@ -410,20 +505,31 @@ function emitter(m: LavaModel, s: number, i: number, tc: number, tau: number, p:
   const coluna = h1 > 0.8;
   const span = yContact - Y0;
   const yb = Y0 + span * (coluna ? 0.62 + 0.08 * h2 : 0.42 + 0.14 * h2);
-  const v = HEAD_V * (0.9 + 0.2 * h3);
+  // velocidade de cruzeiro; mais rápida só se o último a sair (a segunda
+  // gotinha, que parte do pescoço e anda a DROP_V da cabeça) não chegaria à
+  // borda oposta dentro do ciclo
+  const yStart = Y0 + 0.06;
+  const yNeck = Y0 + STALK_F2 * (yb - Y0);
+  const path = yb - yStart + (ey + DROP_OUT + DROP_LAG - yNeck) / DROP_V;
+  const v = crossingSpeed(HEAD_V * (0.9 + 0.2 * h3), path, p, NECK_S);
   // cabeça em bulbo, tamanhos variados (corpos muito parecidos liam como
   // amendoim/pino de boliche)
   const rh = (0.085 + 0.07 * h4) * thin;
-  const yStart = Y0 + 0.06;
   const tR = (yb - yStart) / v;
   const tBreak = tR + NECK_S;
   const yBreak = yb + NECK_V * v * NECK_S;
   const tArrive = tBreak + Math.max(0, (yContact - yBreak) / v);
+  // a cabeça não para no contato: segue até passar da borda oposta
+  const yEdge = ey + EDGE_SINK;
+  const tGone = tArrive + (yEdge - yContact) / v;
   // calombos: cada elipse da haste com a sua largura (o vídeo é irregular)
   const c0 = 1 + 0.5 * (lavaHash(k, seed + 7) - 0.5);
   const c1 = 1 + 0.5 * (lavaHash(k, seed + 8) - 0.5);
   const c2 = 1 + 0.5 * (lavaHash(k, seed + 9) - 0.5);
   const bud = sm(tc / BUD_S);
+  // o broto sai DA borda: começa abaixo dela e sobe enquanto cresce (nada
+  // aparece solto acima da borda, com ou sem monte ali)
+  const drop = BUD_DROP * (1 - bud);
 
   emAbsorb = 0;
   emExtr = 0;
@@ -451,21 +557,17 @@ function emitter(m: LavaModel, s: number, i: number, tc: number, tau: number, p:
     hx = rh * 0.92;
     hy = rh * (1.12 + 0.1 * u); // o bulbo estica enquanto o pescoço afina
   } else {
-    yh = Math.min(yContact, yBreak + v * (tc - tBreak));
+    yh = Math.min(yEdge, yBreak + v * (tc - tBreak));
     const f = sm((yh - (yContact - 0.12)) / 0.12);
     hx = rh * lerp(0.95, 1.14, f);
     hy = rh * lerp(1.18, 0.82, f);
   }
-  if (tc >= tArrive) {
-    const a = clamp01((tc - tArrive) / ABSORB_S);
-    yh += 0.05 * a; // entra no monte enquanto encolhe
-    const keep = Math.pow(1 - a, 0.6);
-    hx *= keep;
-    hy *= keep;
-    const after = tc - tArrive - ABSORB_S;
-    emAbsorb = (after < 0 ? sm(a) : Math.exp(-after / DIGEST_S)) * sm((p - tc) / 2);
-  }
-  put(out, o, E_HEAD, pathX(x0, xt, yh, span), yh, hx * inf, hy * inf, dir, ey);
+  // o monte de lá recebe: cresce enquanto a cabeça entra na borda
+  if (tc >= tArrive) emAbsorb = absorbSignal(yh, yContact, yEdge, tc - tGone, p - tc);
+  // solta, a cabeça segue até passar da borda oposta e se achata nela
+  // (stepLavaModel, pela marca `sink`); nunca para nem encolhe antes
+  m.sink[s * LAVA_ELLS + i * LAVA_PER_EM + E_HEAD] = tc >= tBreak ? 1 : 0;
+  put(out, o, E_HEAD, pathX(x0, xt, yh, span), yh - drop, hx * inf, hy * inf, dir, ey);
   // deformação mais forte nos corpos grandes
   const dz = 0.8 + 0.8 * h4;
   deform(def, o, E_HEAD, 0.05 * dz, tau * 0.21 + 6.28 * h6, 0.065 * dz, -tau * 0.17 + 6.28 * h7);
@@ -479,14 +581,14 @@ function emitter(m: LavaModel, s: number, i: number, tc: number, tau: number, p:
     const ry = Math.max(0.012, 0.2 * L) * g;
     const y0 = Y0 + STALK_F0 * L;
     const y1 = Y0 + STALK_F1 * L;
-    put(out, o, E_STALK, pathX(x0, xt, y0, span), y0, STALK_RX0 * c0 * thin * g * inf, ry * inf, dir, ey);
-    put(out, o, E_STALK + 1, pathX(x0, xt, y1, span), y1, STALK_RX1 * c1 * thin * g * inf, ry * inf, dir, ey);
+    put(out, o, E_STALK, pathX(x0, xt, y0, span), y0 - drop, STALK_RX0 * c0 * thin * g * inf, ry * inf, dir, ey);
+    put(out, o, E_STALK + 1, pathX(x0, xt, y1, span), y1 - drop, STALK_RX1 * c1 * thin * g * inf, ry * inf, dir, ey);
     // pescoço: segue a meio caminho da cabeça, afina e arredonda; o campo
     // rompe sozinho quando ele deixa de alcançar a cabeça e a haste
     const yN = Y0 + STALK_F2 * L + Math.max(0, yh - yb) * 0.5;
     const nrx = lerp(STALK_RX2 * c2 * thin, 0.012, u) * g;
     const nry = lerp(Math.max(0.012, 0.2 * L), 0.011, Math.pow(u, 0.7)) * g;
-    put(out, o, E_STALK + 2, pathX(x0, xt, yN, span), yN, nrx * inf, nry * inf, dir, ey);
+    put(out, o, E_STALK + 2, pathX(x0, xt, yN, span), yN - drop, nrx * inf, nry * inf, dir, ey);
     put(out, o, E_DROP, 0, 0, 0, 0, dir, ey);
   } else {
     const u = tc - tBreak;
@@ -498,19 +600,24 @@ function emitter(m: LavaModel, s: number, i: number, tc: number, tau: number, p:
     // ela fazia uma ponta aguda por ~1 s): fica um bulbo pequeno na ponta
     const y0 = Y0 + STALK_F0 * L;
     const y1 = Y0 + STALK_F1 * L;
-    put(out, o, E_STALK, pathX(x0, xt, y0, span), lerp(y0, Y0 - 0.03, r), STALK_RX0 * c0 * thin * keep * inf, ry * inf, dir, ey);
+    put(out, o, E_STALK, pathX(x0, xt, y0, span), lerp(y0, RECEDE_Y, r), STALK_RX0 * c0 * thin * keep * inf, ry * inf, dir, ey);
     const rx1 = STALK_RX1 * c1 * thin * Math.sqrt(keep) * 1.15;
-    put(out, o, E_STALK + 1, pathX(x0, xt, y1, span), lerp(y1, Y0 - 0.03, r), rx1 * inf, Math.max(rx1 * 1.05, ry * keep) * inf, dir, ey);
-    // o pescoço vira a gotinha: sobe devagar e some
+    put(out, o, E_STALK + 1, pathX(x0, xt, y1, span), lerp(y1, RECEDE_Y, r), rx1 * inf, Math.max(rx1 * 1.05, ry * keep) * inf, dir, ey);
+    // o pescoço vira a gotinha: segue a cabeça, um pouco mais devagar, e sai
+    // pela mesma borda (até a 0.2.111 ela encolhia e sumia no meio da tela)
     const yN = Y0 + STALK_F2 * L + (yBreak - yb) * 0.5;
-    const gk = 1 - sm((u - 1) / 4);
-    const yg = yN + 0.3 * v * u;
-    put(out, o, E_STALK + 2, pathX(x0, xt, yg, span), yg, 0.013 * gk * inf, 0.0115 * gk * inf, dir, ey);
-    // às vezes uma segunda gotinha ao lado (o vídeo deixa uma ou duas)
-    const g2 = h7 > 0.4 ? sm(u / 0.3) * (1 - sm((u - 1) / 4)) : 0;
+    const yg = yN + DROP_V * v * u;
+    const alive = yg - DROP_OUT < ey ? 1 : 0;
+    put(out, o, E_STALK + 2, pathX(x0, xt, yg, span), yg, 0.013 * alive * inf, 0.0115 * alive * inf, dir, ey);
+    // às vezes uma segunda gotinha (o vídeo deixa uma ou duas): cresce
+    // DENTRO da primeira e só então se afasta para o lado e fica para trás
+    // (aparecendo ao lado, do nada, era uma bolha nascendo no meio da tela)
+    const grow = h7 > 0.4 ? sm(u / DROP_GROW_S) : 0;
+    const apart = sm((u - DROP_GROW_S) / DROP_APART_S);
     const side = h6 > 0.5 ? -1 : 1;
-    const y2 = yN - 0.03 + 0.22 * v * u;
-    put(out, o, E_DROP, pathX(x0, xt, y2, span) + side * 0.024, y2, 0.0105 * g2 * inf, 0.009 * g2 * inf, dir, ey);
+    const y2 = yg - DROP_LAG * apart;
+    const alive2 = y2 - DROP_OUT < ey ? grow : 0;
+    put(out, o, E_DROP, pathX(x0, xt, y2, span) + side * 0.024 * apart, y2, 0.0105 * alive2 * inf, 0.009 * alive2 * inf, dir, ey);
   }
 }
 
@@ -525,8 +632,12 @@ function loose(m: LavaModel, s: number, j: number, x0: number, tc: number, tau: 
   const seed = looseSeed(s, j);
   const ey = m.ey;
   const tgt = nearest(m, x0, 1 - s);
-  const xt = lerp(x0, m.ex0[(1 - s) * LAVA_MAX_EM + tgt], LOOSE_DRIFT);
+  const xm = m.ex0[(1 - s) * LAVA_MAX_EM + tgt];
+  const xt = lerp(x0, xm, LOOSE_DRIFT);
   const yContact = ey - CONTACT_GAP;
+  const yEdge = ey + EDGE_SINK;
+  // cruzeiro; mais rápido só se não chegaria à borda oposta dentro do ciclo
+  const vL = crossingSpeed(LOOSE_V, yEdge - LOOSE_FREE_Y, p, LOOSE_EMERGE_S);
   const rL = 0.09 + 0.04 * lavaHash(k, seed + 2);
   emAbsorb = 0;
   emTarget = tgt;
@@ -534,22 +645,22 @@ function loose(m: LavaModel, s: number, j: number, x0: number, tc: number, tau: 
   let r = rL;
   let stretch: number; // 1 = alongado (anda), 0 = achatado (flutua)
   if (tc < LOOSE_EMERGE_S) {
-    y = lerp(Y0, LOOSE_FREE_Y, sm(tc / LOOSE_EMERGE_S));
-    r *= 0.4 + 0.6 * sm(tc / 2);
+    // sai DA borda: nasce abaixo dela com tamanho zero e cresce enquanto sobe
+    y = lerp(LOOSE_BIRTH_Y, LOOSE_FREE_Y, sm(tc / LOOSE_EMERGE_S));
+    r *= sm(tc / 2);
     stretch = 1;
   } else {
-    y = Math.min(yContact, LOOSE_FREE_Y + LOOSE_V * (tc - LOOSE_EMERGE_S));
+    y = Math.min(yEdge, LOOSE_FREE_Y + vL * (tc - LOOSE_EMERGE_S));
     stretch = 1 - sm((tc - LOOSE_EMERGE_S) / 2);
   }
-  const tArrive = LOOSE_EMERGE_S + (yContact - LOOSE_FREE_Y) / LOOSE_V;
-  if (tc >= tArrive) {
-    const a = clamp01((tc - tArrive) / ABSORB_S);
-    y += 0.05 * a;
-    r *= Math.pow(1 - a, 0.6);
-    const after = tc - tArrive - ABSORB_S;
-    emAbsorb = (after < 0 ? sm(a) : Math.exp(-after / DIGEST_S)) * sm((p - tc) / 2);
-  }
-  const x = lerp(x0, xt, sm((y - Y0) / (yContact - Y0)));
+  const tArrive = LOOSE_EMERGE_S + (yContact - LOOSE_FREE_Y) / vL;
+  const tGone = LOOSE_EMERGE_S + (yEdge - LOOSE_FREE_Y) / vL;
+  if (tc >= tArrive) emAbsorb = absorbSignal(y, yContact, yEdge, tc - tGone, p - tc);
+  // como a cabeça: segue até passar da borda oposta e se achata nela
+  m.sink[s * LAVA_ELLS + e] = tc >= LOOSE_EMERGE_S ? 1 : 0;
+  // quase reto pela coluna de onde saiu e, na reta final, até o monte de lá
+  const home = sm((y - (ey - LOOSE_HOME_FROM)) / (LOOSE_HOME_FROM - LOOSE_HOME_TO));
+  const x = lerp(lerp(x0, xt, sm((y - Y0) / (yContact - Y0))), xm, LOOSE_HOME_PULL * home);
   put(out, o, e, x, y, r * lerp(1.15, 0.9, stretch) * inf, r * lerp(0.82, 1.1, stretch) * inf, dir, ey);
   deform(def, o, e, 0.05, tau * 0.13 + seed, 0.06, -tau * 0.19 + seed * 0.7);
 }
@@ -612,6 +723,7 @@ export function stepLavaModel(m: LavaModel, tau: number, inf0: number): Float32A
   m.lastTau = tau;
   m.absorb.fill(0);
   m.extr.fill(0);
+  m.sink.fill(0);
   // emissores fora do número atual: elipses vazias
   for (let s = 0; s < 2; s++)
     for (let i = n; i < LAVA_MAX_EM; i++)
@@ -687,6 +799,23 @@ export function stepLavaModel(m: LavaModel, tau: number, inf0: number): Float32A
       const g = f < 1 ? f : 1 + (f - 1) * edge;
       m.out[b + 2] /= g;
       m.out[b + 3] /= g;
+      if (!m.sink[s * LAVA_ELLS + e]) continue;
+      // chegada: o topo do corpo não passa de EDGE_SINK além da borda oposta
+      // (em cima para quem sobe, embaixo para quem desce). Dali em diante a
+      // altura é o que resta até lá: achata contra a borda, já com o
+      // tamanho final do regulador, e morre quando o centro chega.
+      const room = s === 0 ? m.ey + EDGE_SINK - y : y + EDGE_SINK;
+      const ry = 1 / m.out[b + 3];
+      if (room >= ry) continue;
+      if (room <= MIN_R) {
+        m.out[b] = 0;
+        m.out[b + 1] = DEAD_Y;
+        m.out[b + 2] = DEAD_INV;
+        m.out[b + 3] = DEAD_INV;
+        continue;
+      }
+      m.out[b + 2] /= 1 - EDGE_NARROW * (1 - room / ry);
+      m.out[b + 3] = 1 / room;
     }
   scan(m);
   for (let c = 0; c < REG_COLS; c++) {
