@@ -83,6 +83,13 @@ export const SCENE_OFF_BUDGET = Object.fromEntries(
   SCENE_META.flatMap((m) => ("offBudget" in m ? [[m.key, m.offBudget] as const] : [])),
 ) as Partial<Record<SceneKey, string>>;
 
+/** Cenas com atalho de custo no fundo desfocado parado (`ambientDirect` ou
+    `maxRows` no SceneDef, que este módulo não pode importar): com o
+    Desfoque do Tweaks abaixo do piso do kernel o atalho não vale, a cena
+    volta a desenhar em tela cheia e o painel avisa. meta.test.ts confere a
+    lista contra o registro. */
+export const SCENE_AMBIENT_SHORTCUT: readonly SceneKey[] = ["nebula", "paint", "lava"];
+
 export function isSceneKey(v: unknown): v is SceneKey {
   return typeof v === "string" && (SCENE_KEYS as readonly string[]).includes(v);
 }

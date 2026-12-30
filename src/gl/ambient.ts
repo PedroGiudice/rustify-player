@@ -19,13 +19,34 @@
    Os números vêm do CSS que este módulo substitui (extractor-lab.css,
    seção GLOBAL ANIMATED BACKGROUND): 420 ms, --ease-out, blur 8px,
    saturate 0.9, opacity 0.8.
+
+   Desde a 0.2.112 o desfoque é escolhido no Tweaks (Fundo > Desfoque,
+   0 a 16 px, padrão 8): só ele muda; saturação e ganho ficam. O que
+   decide o caminho no motor é `planAmbientBlur`:
+     - 4 px ou mais: o buffer a 1/4 dá conta sozinho, com o kernel no
+       desvio pedido (acima de ~12 px, duas rodadas do par de passagens);
+     - abaixo de 4 px: o buffer a 1/4 não consegue desfocar tão pouco
+       (só a redução e a ampliação já borram ~2 px, e sem kernel a
+       imagem lê como baixa resolução, não como desfoque leve). A imagem
+       NÍTIDA entra na mistura com a desfocada a 4 px, na proporção
+       px/4. Custa a cena em tela cheia: os atalhos do ambient parado
+       (ambientDirect, maxRows) não valem nesse trecho.
    ============================================================ */
 
 /** Duração da troca de modo (s): o 420 ms do CSS antigo. */
 export const AMBIENT_MODE_S = 0.42;
 /** Desvio-padrão do desfoque em pixels de tela: o `blur(8px)` do CSS
-    (no filtro CSS, o raio É o desvio-padrão da gaussiana). */
+    (no filtro CSS, o raio É o desvio-padrão da gaussiana). É o padrão
+    do knob do Tweaks (store/tweaks.ts, `bgBlur`). */
 export const AMBIENT_BLUR_PX = 8;
+/** Teto do knob: o dobro do padrão. Mais que isso o fundo vira mancha
+    sem forma, e cada 4 px a mais pediriam outra rodada de passagens. */
+export const AMBIENT_BLUR_MAX_PX = 16;
+/** Menor desfoque que o buffer a 1/4 entrega fiel: a 4 px a gaussiana
+    já corta para 0,7 % o que passa do Nyquist do buffer
+    (exp(-2π²σ²f²), f = 1/8 ciclo por pixel). Abaixo disso a nítida
+    entra na mistura (ver `planAmbientBlur`). */
+export const AMBIENT_BLUR_FLOOR_PX = 4;
 /** Saturação no ambient: o `saturate(0.9)`. */
 export const AMBIENT_SAT = 0.9;
 /** Ganho no ambient: o `opacity: 0.8`. */
@@ -46,6 +67,36 @@ export const AMBIENT_SCALE = 4;
 /** Pares de amostras lineares por lado no kernel separável: 4 pares =
     até 8 texels de cada lado, 4 desvios a 1/4 (σ ≈ 1,9 texel). */
 export const AMBIENT_PAIRS = 4;
+/** Maior desvio de UMA rodada do kernel, em texels: os 8 texels de
+    alcance cobrem 2,5 desvios (a gaussiana vale 4 % do pico no corte).
+    Desfoque que pede mais que isso roda o par de passagens outra vez
+    (variâncias somam): a 1/4, até ~12,9 px numa rodada, 16 px em duas. */
+export const AMBIENT_SIGMA_MAX = (2 * AMBIENT_PAIRS) / 2.5;
+
+/* ---------- desfoque escolhido ---------- */
+
+/** Valor do knob saneado: número finito grampeado em 0..16; qualquer
+    outra coisa (estado salvo por outra versão, localStorage editado)
+    cai no padrão. */
+export function clampAmbientBlur(v: unknown): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return AMBIENT_BLUR_PX;
+  return v < 0 ? 0 : v > AMBIENT_BLUR_MAX_PX ? AMBIENT_BLUR_MAX_PX : v;
+}
+
+export interface AmbientBlurPlan {
+  /** Quanto da imagem desfocada entra no ambient parado (1 = só ela;
+      0 = fundo nítido, sem passagem nenhuma de desfoque). */
+  mix: number;
+  /** Desvio que o kernel entrega, em px de tela (nunca abaixo do piso). */
+  kernelPx: number;
+}
+
+/** Como o motor entrega `px` de desfoque (ver o cabeçalho). */
+export function planAmbientBlur(px: number): AmbientBlurPlan {
+  const v = clampAmbientBlur(px);
+  if (v >= AMBIENT_BLUR_FLOOR_PX) return { mix: 1, kernelPx: v };
+  return { mix: v / AMBIENT_BLUR_FLOOR_PX, kernelPx: AMBIENT_BLUR_FLOOR_PX };
+}
 
 /* ---------- tamanho do buffer ---------- */
 
@@ -67,11 +118,25 @@ export function ambientBufferSize(w: number, h: number, scale = AMBIENT_SCALE): 
  * que falta. A 1/4: sqrt(64 - 1,25 - 2,67)/4 ≈ 1,94 texel.
  * `boxed = false`: a imagem já nasceu no tamanho reduzido (cena com
  * ambientDirect, ou o buffer de maxRows), sem a caixa da redução.
+ * `rounds`: vezes que o par de passagens roda (`ambientRounds`); o desvio
+ * devolvido é o de cada rodada.
  */
-export function ambientSigma(scale: number, blurPx = AMBIENT_BLUR_PX, boxed = true): number {
+export function ambientSigma(scale: number, blurPx = AMBIENT_BLUR_PX, boxed = true, rounds = 1): number {
+  return Math.sqrt(kernelVariance(scale, blurPx, boxed) / Math.max(1, rounds));
+}
+
+/** Variância que falta ao kernel, em texels² do buffer reduzido. */
+function kernelVariance(scale: number, blurPx: number, boxed: boolean): number {
   const s = Math.max(1, scale);
   const rest = blurPx * blurPx - (boxed ? (s * s - 1) / 12 : 0) - (s * s) / 6;
-  return Math.sqrt(Math.max(0, rest)) / s;
+  return Math.max(0, rest) / (s * s);
+}
+
+/** Rodadas do par de passagens (horizontal + vertical) para `blurPx`: a
+    menor contagem em que o desvio de cada rodada cabe no kernel. */
+export function ambientRounds(scale: number, blurPx = AMBIENT_BLUR_PX, boxed = true): number {
+  const v = kernelVariance(scale, blurPx, boxed);
+  return Math.max(1, Math.ceil(v / (AMBIENT_SIGMA_MAX * AMBIENT_SIGMA_MAX) - 1e-9));
 }
 
 /* ---------- kernel ---------- */

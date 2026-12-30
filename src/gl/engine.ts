@@ -35,6 +35,9 @@
 
    Modo ambient (B6, 28/10): fora do Now Playing o fundo fica atrás da
    interface, desfocado, com saturação 0,9 e ganho 0,8 (gl/ambient.ts).
+   O desfoque é o do knob do Tweaks (setAmbientBlur, 0 a 16 px, padrão
+   8): abaixo de 4 px a nítida entra na mistura e os atalhos do ambient
+   parado não valem; acima de ~12 px o par de passagens roda duas vezes.
    Era filter CSS no .app-bg, que o WebKitGTK refazia em tela cheia a
    cada quadro (Home a 46,9 fps). Agora, com o modo em ambient (ou na
    troca de 420 ms), a cena e o véu da dissolução desenham num buffer
@@ -69,10 +72,14 @@ import { IGN, HEAD, VS_TRI } from "./glsl";
 import { makeProgram, makeTarget, type Program, type Target } from "./glkit";
 import { reducedBufferSize } from "./budget";
 import {
+  AMBIENT_BLUR_PX,
   AMBIENT_SCALE,
+  planAmbientBlur,
   ambientBufferSize,
   ambientLook,
+  ambientRounds,
   ambientSigma,
+  clampAmbientBlur,
   createModeTween,
   gaussPairs,
   stepModeTween,
@@ -167,6 +174,12 @@ export const AMB_SETTLE_FRAMES = 30;
     passe 1), a cena já desenhada no buffer A (ambientDirect) ou o
     buffer de maxRows da cena. */
 type AmbSrc = "full" | "direct" | "rt";
+/** O par de passagens do desfoque: o kernel e quantas vezes ele roda
+    (desfoque grande não cabe numa rodada; ver ambientRounds). */
+interface AmbPass {
+  kernel: GaussPairs;
+  rounds: number;
+}
 
 /* ---------- transição ---------- */
 
@@ -270,10 +283,17 @@ export class GlEngine {
   private ambFull: Target | null = null;
   private ambA: Target | null = null;
   private ambB: Target | null = null;
-  private ambKernel: GaussPairs | null = null;
-  /** Kernel para imagem que já nasceu reduzida (direct, rt): sem a
-      caixa da redução no desvio. */
-  private ambKernelDirect: GaussPairs | null = null;
+  /** Passe do desfoque (kernel e rodadas do par H+V) para a imagem que
+      a caixa da redução já borrou (caminho cheio) e para a que nasceu
+      reduzida (direct, rt): sem a caixa, o kernel entra com mais. */
+  private ambPass: AmbPass | null = null;
+  private ambPassDirect: AmbPass | null = null;
+  /** Desfoque pedido (px de tela, knob do Tweaks) e como entregá-lo
+      (fração da desfocada na mistura, desvio do kernel). */
+  private ambBlurPx = AMBIENT_BLUR_PX;
+  private ambPlan = planAmbientBlur(AMBIENT_BLUR_PX);
+  /** Redução real do buffer (a divisão arredonda para cima). */
+  private ambScale = AMBIENT_SCALE;
   /** Pré-alocar os buffers fora da troca (prepareAmbient). */
   private ambPrepare = false;
   /** Quadros desde a última mudança de tamanho. */
@@ -382,6 +402,20 @@ export class GlEngine {
     this.modeCalm = calm;
   }
 
+  /**
+   * Desfoque do ambient em px de tela (knob do Tweaks), chamado por
+   * quadro por quem hospeda (barato, idempotente; valor fora de 0..16 é
+   * saneado). Só o desfoque muda: saturação e ganho ficam. Sem chamada
+   * (mobile), vale AMBIENT_BLUR_PX.
+   */
+  setAmbientBlur(px: number): void {
+    const v = clampAmbientBlur(px);
+    if (v === this.ambBlurPx) return;
+    this.ambBlurPx = v;
+    this.ambPlan = planAmbientBlur(v);
+    if (this.ambA) this.buildAmbPasses();
+  }
+
   /** Quem hospeda vai usar o ambient (desktop): os buffers são alocados
       num quadro do focused com o tamanho parado, não no primeiro quadro
       da primeira troca. O mobile não chama e nunca aloca. */
@@ -479,8 +513,9 @@ export class GlEngine {
     // Focused parado: a cena vai direto para a tela, custo de sempre.
     const post = m > 0 && this.ensureAmbient();
     // Ambient parado: a nítida não entra na mistura, a cena pode
-    // desenhar já reduzida (ver cabeçalho).
-    const steady = post && m >= 1 && this.fadeKind === 0;
+    // desenhar já reduzida (ver cabeçalho). Com o desfoque abaixo do
+    // piso do buffer a 1/4 a nítida entra sempre: caminho cheio.
+    const steady = post && m >= 1 && this.fadeKind === 0 && this.ambPlan.mix >= 1;
     const src: AmbSrc = !steady ? "full" : this.rt ? "rt" : this.def?.ambientDirect ? "direct" : "full";
     if (src === "direct") this.sizeScene(this.ambA!.w, this.ambA!.h);
     else this.sizeScene(this.outW, this.outH);
@@ -705,8 +740,8 @@ export class GlEngine {
       this.ambB = makeTarget(this.gl, q.w, q.h);
       // Escala real (a divisão arredonda para cima): o desvio sai em
       // texels do buffer que de fato existe.
-      this.ambKernel = gaussPairs(ambientSigma(this.w / q.w));
-      this.ambKernelDirect = gaussPairs(ambientSigma(this.w / q.w, undefined, false));
+      this.ambScale = this.w / q.w;
+      this.buildAmbPasses();
       return true;
     } catch (e) {
       this.dropAmbient();
@@ -718,25 +753,41 @@ export class GlEngine {
     }
   }
 
+  /** Kernel e rodadas para o desfoque pedido, na escala do buffer. */
+  private buildAmbPasses(): void {
+    const s = this.ambScale;
+    const px = this.ambPlan.kernelPx;
+    const pass = (boxed: boolean): AmbPass => {
+      const rounds = ambientRounds(s, px, boxed);
+      return { kernel: gaussPairs(ambientSigma(s, px, boxed, rounds)), rounds };
+    };
+    this.ambPass = pass(true);
+    this.ambPassDirect = pass(false);
+  }
+
   private dropAmbient(): void {
     this.ambFull?.dispose();
     this.ambA?.dispose();
     this.ambB?.dispose();
     this.ambFull = this.ambA = this.ambB = null;
-    this.ambKernel = this.ambKernelDirect = null;
+    this.ambPass = this.ambPassDirect = null;
   }
 
   /** Redução, desfoque separável e composição na tela (ver cabeçalho). */
   private drawAmbient(m: number, src: AmbSrc): void {
     const gl = this.gl;
     const full = this.ambFull!, a = this.ambA!, b = this.ambB!;
-    const k = src === "full" ? this.ambKernel! : this.ambKernelDirect!;
+    const { kernel: k, rounds } = src === "full" ? this.ambPass! : this.ambPassDirect!;
     const look = ambientLook(m, this.modeCalm);
+    // Desfoque de 0 px no knob: a desfocada não entra, nada a desfocar
+    // (a composição segue, com a saturação e o ganho do ambient).
+    const mix = look.mix * this.ambPlan.mix;
+    const blurred = this.ambPlan.mix > 0;
     gl.disable(gl.BLEND);
     gl.activeTexture(gl.TEXTURE0);
 
     // 1. Tela cheia -> A (caixa 4x4). direct: a cena já está em A.
-    if (src === "full") {
+    if (src === "full" && blurred) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb);
       gl.viewport(0, 0, a.w, a.h);
       const down = this.ambDown;
@@ -751,8 +802,9 @@ export class GlEngine {
     // 2-3. Desfoque: A -> B (horizontal), B -> A (vertical); rt: a
     // horizontal lê o buffer da cena (quase do tamanho de A, amostragem
     // linear). Desvio nulo (primeiro quadro da troca na versão normal) =
-    // identidade, pula (só acontece no caminho cheio).
-    if (look.radius > 0 || src === "rt") {
+    // identidade, pula (só acontece no caminho cheio). Desfoque grande
+    // repete o par (as variâncias somam; ver ambientRounds).
+    if (blurred && (look.radius > 0 || src === "rt")) {
       const blur = this.ambBlur;
       blur.use();
       blur.v2("uRes", a.w, a.h);
@@ -760,15 +812,17 @@ export class GlEngine {
       blur.v4("uW", k.w[0], k.w[1], k.w[2], k.w[3]);
       blur.v4("uO", k.o[0], k.o[1], k.o[2], k.o[3]);
       blur.i("uTex", 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
       gl.viewport(0, 0, b.w, b.h);
-      blur.v2("uDir", look.radius / a.w, 0);
-      gl.bindTexture(gl.TEXTURE_2D, src === "rt" ? this.rt!.tex : a.tex);
-      this.fullscreen();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb);
-      blur.v2("uDir", 0, look.radius / a.h);
-      gl.bindTexture(gl.TEXTURE_2D, b.tex);
-      this.fullscreen();
+      for (let r = 0; r < rounds; r++) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
+        blur.v2("uDir", look.radius / a.w, 0);
+        gl.bindTexture(gl.TEXTURE_2D, r === 0 && src === "rt" ? this.rt!.tex : a.tex);
+        this.fullscreen();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb);
+        blur.v2("uDir", 0, look.radius / a.h);
+        gl.bindTexture(gl.TEXTURE_2D, b.tex);
+        this.fullscreen();
+      }
     }
 
     // 4. Composição na tela.
@@ -777,7 +831,7 @@ export class GlEngine {
     const fin = this.ambFinal;
     fin.use();
     fin.v2("uRes", this.w, this.h);
-    fin.f("uMix", look.mix);
+    fin.f("uMix", mix);
     fin.f("uSat", look.sat);
     fin.f("uGain", look.gain);
     fin.v3("uBack", this.back);

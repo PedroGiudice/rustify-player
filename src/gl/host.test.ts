@@ -108,7 +108,7 @@ const uniforms = (fake: ReturnType<typeof makeFakeGl>, fn: string, name: string)
   fake.calls.filter(([n, a]) => n === fn && (a[0] as { uniform: string } | null)?.uniform === name).map(([, a]) => a.slice(1) as number[]);
 
 describe("startGlHost: modo do fundo", () => {
-  function hostMode(canvas: HTMLCanvasElement, mode: () => "focused" | "ambient", extra: { calm?: () => boolean; reduced?: () => boolean } = {}) {
+  function hostMode(canvas: HTMLCanvasElement, mode: () => "focused" | "ambient", extra: { calm?: () => boolean; reduced?: () => boolean; blur?: () => number } = {}) {
     return startGlHost({
       canvas,
       tag: "[teste]",
@@ -172,6 +172,54 @@ describe("startGlHost: modo do fundo", () => {
     const mixes = uniforms(fake, "uniform1f", "uMix").map((v) => v[0]);
     expect(mixes.at(-1)!).toBeLessThan(1);
     stop();
+  });
+});
+
+describe("startGlHost: desfoque do fundo (knob do Tweaks)", () => {
+  function hostBlur(canvas: HTMLCanvasElement, blur?: () => number) {
+    return startGlHost({
+      canvas,
+      tag: "[teste]",
+      scene: () => "dust",
+      palette: () => PAL,
+      cfg: () => DEFAULT_GL_CFG,
+      bands: () => ({ low: 0.5, mid: 0.5, high: 0.5, fresh: true }),
+      mode: () => "ambient",
+      blur,
+    });
+  }
+
+  it("o valor do knob chega ao motor a cada quadro, sem remontar nada", () => {
+    const fake = makeFakeGl();
+    const { canvas } = makeFakeCanvas(fake.gl);
+    let px = 8;
+    const stop = hostBlur(canvas, () => px);
+    vi.advanceTimersByTime(50);
+    expect(uniforms(fake, "uniform1f", "uMix").at(-1)).toEqual([1]);
+    const buffers = fake.count("texImage2D");
+    px = 2;
+    vi.advanceTimersByTime(50);
+    expect(uniforms(fake, "uniform1f", "uMix").at(-1)).toEqual([0.5]);
+    px = 0;
+    vi.advanceTimersByTime(50);
+    expect(uniforms(fake, "uniform1f", "uMix").at(-1)).toEqual([0]);
+    expect(fake.count("texImage2D")).toBe(buffers);
+    stop();
+  });
+
+  it("sem `blur` (mobile): o desfoque fica no padrão", () => {
+    const fake = makeFakeGl();
+    const { canvas } = makeFakeCanvas(fake.gl);
+    const a = hostBlur(canvas);
+    vi.advanceTimersByTime(50);
+    const w0 = uniforms(fake, "uniform1f", "uW0").at(-1)!;
+    a();
+    const fake8 = makeFakeGl();
+    const c8 = makeFakeCanvas(fake8.gl);
+    const b = hostBlur(c8.canvas, () => 8);
+    vi.advanceTimersByTime(50);
+    expect(uniforms(fake8, "uniform1f", "uW0").at(-1)).toEqual(w0);
+    b();
   });
 });
 

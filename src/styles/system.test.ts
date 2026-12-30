@@ -79,3 +79,19 @@ describe("forma", () => {
     expect(off).toEqual([]);
   });
 });
+
+describe("fundo animado: desfoque do ambient no 2D", () => {
+  it("o blur do .app-bg vem de --bg-blur (knob Desfoque do Tweaks), com os 8 px de sempre como reserva", () => {
+    const r = rules.find((x) => x.sel === '.app-bg[data-mode="ambient"]:not([data-engine="webgl"])');
+    expect(r).toBeTruthy();
+    // Só o raio do desfoque é variável: saturação e opacidade do ambient ficam.
+    expect(decls(r!.body, "filter")).toEqual(["blur(var(--bg-blur, 8px)) saturate(0.9)"]);
+    expect(decls(r!.body, "opacity")).toEqual(["0.80"]);
+  });
+
+  it("--bg-blur nunca é declarada em regra de CSS: o App a grava no próprio .app-bg", () => {
+    // No :root ela seria herdada pela árvore inteira e cada passo do slider
+    // restilaria o app todo (a regra das custom properties no :root).
+    expect(css).not.toMatch(/--bg-blur\s*:/);
+  });
+});

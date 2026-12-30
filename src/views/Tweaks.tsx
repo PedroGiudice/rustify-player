@@ -50,11 +50,13 @@ import {
   glStatus,
   glActiveScene,
   resetGlStatus,
+  SCENE_AMBIENT_SHORTCUT,
   SCENE_HINTS,
   SCENE_OFF_BUDGET,
   SCENE_KEYS,
   SCENE_LABELS,
 } from "../gl/meta";
+import { AMBIENT_BLUR_FLOOR_PX } from "../gl/ambient";
 import { GL_BENCH_EVENT, glBenchProgress, glBenchResult, runGlBench } from "../gl/bench";
 import { bridgeLine, bridgeStatus, chipVisible } from "../store/bridge";
 import type { BenchResult } from "../gl/benchStats";
@@ -201,6 +203,7 @@ function NumberSlider(props: {
     | "bgSmoothing"
     | "bgSpeed"
     | "bgBeatDepth"
+    | "bgBlur"
     | "loudnessTarget";
   min: number;
   max: number;
@@ -669,6 +672,21 @@ export function Tweaks() {
             </div>
           </Show>
           <BgInkSection />
+          {/* Só o desfoque do fundo atrás da interface: saturação,
+              escurecimento e o vidro dos cards não mudam. */}
+          <NumberSlider label="Desfoque" key="bgBlur" min={0} max={16} step={1} format={(v) => `${v} px`} />
+          <div class="tweaks__hint">
+            Só fora do Tocando agora.
+            <Show
+              when={
+                t().bgEngine === "webgl" &&
+                t().bgBlur < AMBIENT_BLUR_FLOOR_PX &&
+                SCENE_AMBIENT_SHORTCUT.includes(t().bgScene)
+              }
+            >
+              {" "}Abaixo de {AMBIENT_BLUR_FLOOR_PX} px esta cena fica mais pesada.
+            </Show>
+          </div>
           <NumberSlider label="Grave" key="bgBassGain" min={0} max={2} step={0.05} format={fmt2} />
           <NumberSlider label="Médio" key="bgMidGain" min={0} max={2} step={0.05} format={fmt2} />
           <NumberSlider label="Agudo" key="bgTrebleGain" min={0} max={2} step={0.05} format={fmt2} />

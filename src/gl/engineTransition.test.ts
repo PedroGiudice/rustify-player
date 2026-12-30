@@ -414,3 +414,139 @@ describe("GlEngine: ambient parado sem tela cheia", () => {
     expect(fake.calls.slice(from).filter(([n]) => n === "texImage2D")).toEqual([]);
   });
 });
+
+/* ---------- desfoque do ambient escolhido no Tweaks (0.2.112) ---------- */
+
+describe("GlEngine: desfoque do ambient escolhido", () => {
+  const horizontals = (fake: FakeGl, from: number) =>
+    fake.calls
+      .slice(from)
+      .filter(([n, a]) => n === "uniform2f" && (a[0] as { uniform: string } | null)?.uniform === "uDir" && a[2] === 0).length;
+  const lastOf = (fake: FakeGl, name: string) => uniformCalls(fake, "uniform1f", name).at(-1)![0];
+
+  it("0 px: fundo nítido, sem passagem de desfoque; saturação e ganho continuam", () => {
+    const { engine, fake } = two();
+    engine.setScene(A);
+    engine.setAmbientBlur(0);
+    engine.setMode("ambient");
+    const from = fake.calls.length;
+    engine.frame(createGlSignal(), 1 / 60);
+    // Só a composição desenha (a cena espiã não desenha nada).
+    expect(draws(fake, from)).toBe(1);
+    expect(horizontals(fake, from)).toBe(0);
+    expect(lastOf(fake, "uMix")).toBe(0);
+    expect(lastOf(fake, "uSat")).toBeCloseTo(0.9, 9);
+    expect(lastOf(fake, "uGain")).toBeCloseTo(0.8, 9);
+  });
+
+  it("2 px: metade nítida, metade desfocada, pelo caminho de tela cheia", () => {
+    const { engine, fake } = two();
+    engine.setScene(A);
+    engine.setAmbientBlur(2);
+    engine.setMode("ambient");
+    const from = fake.calls.length;
+    engine.frame(createGlSignal(), 1 / 60);
+    // redução + horizontal + vertical + composição
+    expect(draws(fake, from)).toBe(4);
+    expect(lastOf(fake, "uMix")).toBe(0.5);
+  });
+
+  it("abaixo de 4 px a cena de ambientDirect volta a desenhar em tela cheia (a nítida entra)", () => {
+    const { engine, fake, s } = withDef({ ambientDirect: true });
+    engine.setScene(S);
+    engine.setAmbientBlur(3);
+    engine.setMode("ambient");
+    const from = fake.calls.length;
+    for (let i = 0; i < 3; i++) engine.frame(createGlSignal(), 1 / 60);
+    expect(s.frame.mock.calls.at(-1)!.slice(3)).toEqual([800, 450]);
+    expect(uniformCalls(fake, "uniform2f", "uScale").length).toBe(3);
+    expect(draws(fake, from)).toBe(12);
+    // De volta a 4 px ou mais: o atalho a 1/4 vale de novo.
+    engine.setAmbientBlur(4);
+    engine.frame(createGlSignal(), 1 / 60);
+    expect(s.frame.mock.calls.at(-1)!.slice(3)).toEqual([200, 113]);
+  });
+
+  it("abaixo de 4 px a cena de maxRows também passa pela tela cheia", () => {
+    const { engine, fake } = withDef({ maxRows: 120 });
+    engine.setScene(S);
+    engine.setAmbientBlur(1);
+    engine.setMode("ambient");
+    const from = fake.calls.length;
+    engine.frame(createGlSignal(), 1 / 60);
+    // composição do buffer da cena + redução + horizontal + vertical + composição
+    expect(draws(fake, from)).toBe(5);
+    expect(lastOf(fake, "uMix")).toBe(0.25);
+  });
+
+  it("16 px: duas rodadas do par de passagens no buffer a 1/4", () => {
+    const { engine, fake } = two();
+    engine.setScene(A);
+    engine.setAmbientBlur(16);
+    engine.setMode("ambient");
+    const from = fake.calls.length;
+    engine.frame(createGlSignal(), 1 / 60);
+    expect(horizontals(fake, from)).toBe(2);
+    // redução + 2 x (horizontal + vertical) + composição
+    expect(draws(fake, from)).toBe(6);
+    expect(lastOf(fake, "uMix")).toBe(1);
+    // Nenhum buffer a mais: os dois a 1/4 se revezam.
+    expect(live(fake, "texture")).toBe(3);
+  });
+
+  it("16 px no atalho do ambientDirect: 4 passagens a 1/4 e a composição", () => {
+    const { engine, fake, s } = withDef({ ambientDirect: true });
+    engine.setScene(S);
+    engine.setAmbientBlur(16);
+    engine.setMode("ambient");
+    const from = fake.calls.length;
+    engine.frame(createGlSignal(), 1 / 60);
+    expect(s.frame.mock.calls.at(-1)!.slice(3)).toEqual([200, 113]);
+    expect(draws(fake, from)).toBe(5);
+  });
+
+  it("mexer no knob com o fundo desfocado troca o kernel no quadro seguinte", () => {
+    const { engine, fake } = two();
+    engine.setScene(A);
+    engine.setMode("ambient");
+    engine.frame(createGlSignal(), 1 / 60);
+    const w8 = lastOf(fake, "uW0");
+    engine.setAmbientBlur(12);
+    engine.frame(createGlSignal(), 1 / 60);
+    const w12 = lastOf(fake, "uW0");
+    // Mais desfoque = kernel mais largo = menos peso no centro.
+    expect(w12).toBeLessThan(w8);
+    engine.setAmbientBlur(8);
+    engine.frame(createGlSignal(), 1 / 60);
+    expect(lastOf(fake, "uW0")).toBe(w8);
+  });
+
+  it("na troca focused -> ambient a mistura sobe até a fração do knob, não até 1", () => {
+    const { engine, fake } = two();
+    engine.setScene(A);
+    engine.setAmbientBlur(2);
+    engine.frame(createGlSignal(), 1 / 60); // crava focused
+    engine.setMode("ambient");
+    for (let i = 0; i < 40; i++) engine.frame(createGlSignal(), 1 / 60);
+    const mixes = uniformCalls(fake, "uniform1f", "uMix").map((v) => v[0]);
+    for (let i = 1; i < mixes.length; i++) expect(mixes[i]).toBeGreaterThanOrEqual(mixes[i - 1]);
+    expect(Math.max(...mixes)).toBe(0.5);
+  });
+
+  it("valor fora da faixa é grampeado (0 a 16); lixo cai no padrão de 8 px", () => {
+    const a = two();
+    a.engine.setScene(A);
+    a.engine.setMode("ambient");
+    a.engine.frame(createGlSignal(), 1 / 60);
+    const w8 = lastOf(a.fake, "uW0");
+    a.engine.setAmbientBlur(16);
+    a.engine.frame(createGlSignal(), 1 / 60);
+    const w16 = lastOf(a.fake, "uW0");
+    a.engine.setAmbientBlur(400);
+    a.engine.frame(createGlSignal(), 1 / 60);
+    expect(lastOf(a.fake, "uW0")).toBe(w16);
+    a.engine.setAmbientBlur(NaN);
+    a.engine.frame(createGlSignal(), 1 / 60);
+    expect(lastOf(a.fake, "uW0")).toBe(w8);
+  });
+});

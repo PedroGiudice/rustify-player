@@ -15,6 +15,7 @@
 
    Modo ambient (fora do Now Playing): o desfoque, a saturação e o
    ganho saem da GPU (gl/engine.ts, gl/ambient.ts), não de filter CSS.
+   O quanto desfoca é o knob Desfoque do Tweaks (bgBlur, lido por quadro).
    Enquanto este componente está montado, o wrapper .app-bg leva
    data-engine="webgl" e o CSS do ambient (filter + opacity, que só o
    2D usa) não se aplica; se o WebGL cair, o desmonte tira a marca e o
@@ -101,6 +102,7 @@ export function GlBackground(props: { mode: BgMode }) {
       transitions: () => glSceneOverride() === null,
       calm: () => bgCalm(tweaks()),
       mode: () => props.mode,
+      blur: () => tweaks().bgBlur,
       reduced: () => reducedMotion(),
       cfg: cfgFromTweaks,
       bands: (nowMs) => {

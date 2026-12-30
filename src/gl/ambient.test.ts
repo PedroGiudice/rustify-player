@@ -9,14 +9,21 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  AMBIENT_BLUR_FLOOR_PX,
+  AMBIENT_BLUR_MAX_PX,
+  AMBIENT_BLUR_PX,
   AMBIENT_GAIN,
   AMBIENT_MODE_S,
   AMBIENT_PAIRS,
   AMBIENT_SAT,
   AMBIENT_SCALE,
+  AMBIENT_SIGMA_MAX,
+  planAmbientBlur,
   ambientBufferSize,
   ambientLook,
+  ambientRounds,
   ambientSigma,
+  clampAmbientBlur,
   createModeTween,
   cubicBezier,
   easeOut,
@@ -178,6 +185,105 @@ describe("buffer e kernel do desfoque", () => {
       v += 2 * share * (g(i1) * i1 * i1 + g(i2) * i2 * i2);
     }
     expect(Math.sqrt(v)).toBeCloseTo(sigma, 2);
+  });
+});
+
+describe("desfoque escolhido no Tweaks", () => {
+  it("padrão 8 px, de 0 a 16; valor estranho cai no padrão", () => {
+    expect(AMBIENT_BLUR_PX).toBe(8);
+    expect(AMBIENT_BLUR_MAX_PX).toBe(16);
+    expect(clampAmbientBlur(8)).toBe(8);
+    expect(clampAmbientBlur(0)).toBe(0);
+    expect(clampAmbientBlur(12.5)).toBe(12.5);
+    expect(clampAmbientBlur(-3)).toBe(0);
+    expect(clampAmbientBlur(99)).toBe(16);
+    expect(clampAmbientBlur(NaN)).toBe(8);
+    expect(clampAmbientBlur(Infinity)).toBe(8);
+    expect(clampAmbientBlur("12")).toBe(8);
+    expect(clampAmbientBlur(undefined)).toBe(8);
+    expect(clampAmbientBlur(null)).toBe(8);
+  });
+
+  it("a partir de 4 px só a imagem desfocada entra, com o desvio pedido", () => {
+    expect(AMBIENT_BLUR_FLOOR_PX).toBe(4);
+    expect(planAmbientBlur(8)).toEqual({ mix: 1, kernelPx: 8 });
+    expect(planAmbientBlur(4)).toEqual({ mix: 1, kernelPx: 4 });
+    expect(planAmbientBlur(16)).toEqual({ mix: 1, kernelPx: 16 });
+  });
+
+  it("abaixo de 4 px a nítida entra na mistura (o buffer a 1/4 não desfoca tão pouco)", () => {
+    expect(planAmbientBlur(0)).toEqual({ mix: 0, kernelPx: 4 });
+    expect(planAmbientBlur(1)).toEqual({ mix: 0.25, kernelPx: 4 });
+    expect(planAmbientBlur(2)).toEqual({ mix: 0.5, kernelPx: 4 });
+    expect(planAmbientBlur(3)).toEqual({ mix: 0.75, kernelPx: 4 });
+  });
+
+  it("fora da faixa: grampeia antes de planejar", () => {
+    expect(planAmbientBlur(-5)).toEqual(planAmbientBlur(0));
+    expect(planAmbientBlur(40)).toEqual(planAmbientBlur(16));
+    expect(planAmbientBlur(NaN)).toEqual(planAmbientBlur(8));
+  });
+
+  it("8 px (o padrão) segue em uma rodada com o kernel de sempre", () => {
+    // 64 px² pedidos, menos a caixa da redução (15/12) e a tenda da
+    // ampliação (16/6), divididos por 4²: sqrt(60,083)/4 texel
+    expect(ambientRounds(4, 8)).toBe(1);
+    expect(ambientSigma(4, 8, true, 1)).toBeCloseTo(1.93784, 4);
+    expect(ambientSigma(4, 8, false, 1)).toBeCloseTo(1.9579, 4);
+  });
+
+  it("cada rodada cabe no alcance do kernel (8 texels de cada lado, 2,5 desvios)", () => {
+    expect(AMBIENT_SIGMA_MAX).toBeCloseTo(3.2, 12);
+    for (const boxed of [true, false]) {
+      for (let px = 4; px <= 16; px++) {
+        const rounds = ambientRounds(4, px, boxed);
+        expect(rounds).toBeGreaterThanOrEqual(1);
+        expect(rounds).toBeLessThanOrEqual(2);
+        expect(ambientSigma(4, px, boxed, rounds)).toBeLessThanOrEqual(AMBIENT_SIGMA_MAX + 1e-9);
+      }
+    }
+  });
+
+  it("de 4 a 16 px o desfoque ENTREGUE é o pedido (medido nos pesos do kernel)", () => {
+    // Desvio do kernel de verdade: os pares de leituras lineares abertos de
+    // volta em texels (o par em `o` pesa (1 - frac) no texel de baixo e
+    // frac no de cima). Soma-se como a cadeia soma: rodadas x kernel (a
+    // 1/4: x 4² em px²), mais a caixa da redução e a tenda da ampliação.
+    const kernelVar = (sigma: number): number => {
+      const k = gaussPairs(sigma);
+      let v = 0, sum = k.w0;
+      for (let i = 0; i < 4; i++) {
+        const lo = Math.floor(k.o[i]), frac = k.o[i] - lo;
+        v += 2 * k.w[i] * ((1 - frac) * lo * lo + frac * (lo + 1) * (lo + 1));
+        sum += 2 * k.w[i];
+      }
+      expect(sum).toBeCloseTo(1, 6);
+      return v;
+    };
+    for (const boxed of [true, false]) {
+      for (let px = 4; px <= 16; px++) {
+        const rounds = ambientRounds(4, px, boxed);
+        const delivered = Math.sqrt(
+          rounds * kernelVar(ambientSigma(4, px, boxed, rounds)) * 16 + (boxed ? 15 / 12 : 0) + 16 / 6,
+        );
+        // O corte do kernel em 8 texels tira até ~3 % do desvio perto do
+        // teto de uma rodada (12 px entrega ~11,7): nunca mais que 4 %, e
+        // nunca desfoca MAIS que o pedido.
+        expect(delivered).toBeLessThanOrEqual(px * 1.001);
+        expect(delivered).toBeGreaterThanOrEqual(px * 0.96);
+      }
+    }
+    // e o passo do slider não anda para trás na troca de 1 para 2 rodadas
+    const at = (px: number) => {
+      const rounds = ambientRounds(4, px);
+      return Math.sqrt(rounds * kernelVar(ambientSigma(4, px, true, rounds)) * 16 + 15 / 12 + 16 / 6);
+    };
+    for (let px = 5; px <= 16; px++) expect(at(px)).toBeGreaterThan(at(px - 1) + 0.5);
+  });
+
+  it("16 px pede duas rodadas; 12 px ainda cabe em uma", () => {
+    expect(ambientRounds(4, 12)).toBe(1);
+    expect(ambientRounds(4, 16)).toBe(2);
   });
 });
 

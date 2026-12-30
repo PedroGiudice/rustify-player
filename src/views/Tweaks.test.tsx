@@ -206,6 +206,48 @@ describe("Tweaks: organização e controles (31/10)", () => {
     expect(document.querySelector(".tweaks__color")).toBeNull();
   });
 
+  it("Fundo tem o slider Desfoque: 0 a 16 px, padrão 8, e mexe só no desfoque do fundo", () => {
+    render(() => <Tweaks />);
+    const blur = screen.getByRole("slider", { name: "Desfoque" }) as HTMLInputElement;
+    expect([blur.min, blur.max, blur.step, blur.value]).toEqual(["0", "16", "1", "8"]);
+    expect(blur.getAttribute("aria-valuetext")).toBe("8 px");
+    const before = { ...tweaks() };
+    blur.value = "3";
+    fireEvent.input(blur);
+    expect(tweaks().bgBlur).toBe(3);
+    expect(blur.getAttribute("aria-valuetext")).toBe("3 px");
+    // Nenhum outro ajuste muda junto (vidro da letra, brilho, velocidade...).
+    expect({ ...tweaks(), bgBlur: 8 }).toEqual(before);
+    // Mora na seção Fundo, logo depois da cor, e diz onde vale.
+    const fundo = document.querySelector('[data-tweaks-section="fundo"]')!;
+    const audio = document.querySelector('[data-tweaks-section="audio"]')!;
+    expect(fundo.compareDocumentPosition(blur) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(audio.compareDocumentPosition(blur) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.getByText("Só fora do Tocando agora.", { exact: false })).toBeTruthy();
+  });
+
+  it("Desfoque abaixo de 4 px avisa que a cena pesa mais, só nas cenas que perdem o atalho", () => {
+    const warns = () => !!screen.queryByText("esta cena fica mais pesada", { exact: false });
+    updateTweak("bgEngine", "webgl");
+    updateTweak("bgScene", "paint");
+    render(() => <Tweaks />);
+    expect(warns()).toBe(false); // 8 px
+    updateTweak("bgBlur", 3);
+    expect(warns()).toBe(true);
+    updateTweak("bgBlur", 4);
+    expect(warns()).toBe(false);
+    updateTweak("bgBlur", 0);
+    expect(warns()).toBe(true);
+    // Riso já desenha em tela cheia no fundo desfocado: nada muda de custo
+    updateTweak("bgScene", "riso");
+    expect(warns()).toBe(false);
+    // no motor 2D o desfoque é do CSS, em qualquer valor
+    updateTweak("bgScene", "lava");
+    expect(warns()).toBe(true);
+    updateTweak("bgEngine", "2d");
+    expect(warns()).toBe(false);
+  });
+
   it("filho de pai desligado diz de quem depende e não muda", () => {
     updateTweak("bgBeatMode", "off");
     render(() => <Tweaks />);

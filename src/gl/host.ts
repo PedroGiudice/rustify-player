@@ -14,7 +14,8 @@
      - transição: a cena entra por dissolução (gl/engine.ts) quando
        `transitions()` permite — a medição de cenas troca seco;
      - modo: focused/ambient lido por quadro e entregue ao motor, que
-       desfoca o ambient na GPU (gl/ambient.ts); sem `mode`, focused;
+       desfoca o ambient na GPU (gl/ambient.ts); sem `mode`, focused.
+       O quanto desfoca vem de `blur` (knob do Tweaks), também por quadro;
      - sinal: gl/signal.ts por quadro;
      - fps medido 1x/s em glStatus (o gate da feature) e a cena de
        fato montada em glActiveScene (a medição espera por ela).
@@ -72,6 +73,9 @@ export interface GlHostOptions {
       movimento da interface, não da cena, e não depende dos knobs do
       fundo (bgCalm exige os knobs no padrão). Ausente = calm(). */
   reduced?: () => boolean;
+  /** Desfoque do fundo no ambient, em px de tela, lido por quadro (o
+      knob do Tweaks no desktop). Ausente = o padrão do motor (mobile). */
+  blur?: () => number;
   /** Quem agenda o próximo quadro. Ausente = requestAnimationFrame (um
       quadro por vsync, o desktop a 60 Hz). O celular passa o relógio de
       quadros dele (mobile/frameClock.ts): a tela do S24 é de 120 Hz e um
@@ -183,6 +187,7 @@ export function startGlHost(o: GlHostOptions): () => void {
     // A troca de modo é movimento da interface: segue o reduzir
     // animação do sistema, não a calma da cena (knobs) nem o Speed.
     eng.setMode(o.mode?.() ?? "focused", o.reduced?.() ?? calm);
+    if (o.blur) eng.setAmbientBlur(o.blur());
 
     const want = o.scene();
     if (eng.sceneKey !== want) {

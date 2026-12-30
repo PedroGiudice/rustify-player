@@ -743,7 +743,8 @@ luminância sozinha não separa o que flutua.
 Há uma segunda camada de profundidade, só no desktop: o fundo animado global
 (`.app-bg`) fica atrás de tudo com `isolation: isolate`. No Now Playing ele está
 em modo `focused` (opacidade 1, sem filtro); nas demais vistas, `ambient`
-(opacidade 0,8, `blur(8px) saturate(0.9)`), com transição de `--dur-ambient`
+(opacidade 0,8, `blur(var(--bg-blur, 8px)) saturate(0.9)`; o desfoque é o knob
+Desfoque do Tweaks, 0 a 16 px, padrão 8), com transição de `--dur-ambient`
 (420 ms; no WebGL o motor faz o recuo, ver Fundo animado). Superfícies
 translúcidas (vidro) deixam esse fundo vazar sem backdrop-filter, na mesma
 folha (`rgba(var(--glass-tint), calc(var(--glass-alpha) - 0.07))`, borda
@@ -1093,7 +1094,8 @@ dissolve em 1,4 s (a cena que sai avança 6% e some por cima da nova; só
 dissolve na versão calma) e o motor nasce do preto ao ligar; o kick é um
 gesto que atravessa o espaço (frente de luz na Poeira, onda que desce o
 túnel na Órbitas), nunca um clarão da tela inteira. Fora do Now Playing
-(modo ambient) o fundo recua: desfoque de 8 px, saturação 0,9 e 80 % do
+(modo ambient) o fundo recua: desfoque de 8 px por padrão (Tweaks > Fundo >
+Desfoque, 0 a 16 px; só o desfoque muda), saturação 0,9 e 80 % do
 brilho, em 420 ms no `--ease-out` (na versão calma, só dissolve); no
 WebGL quem faz isso é o próprio motor, num buffer a 1/4, nunca filter CSS
 sobre o canvas. Critério de aceite: 60 fps

@@ -9,6 +9,7 @@ import { createSignal, createEffect, untrack } from "solid-js";
 import { bridgeSetEnabled, normSetEnabled, normSetTarget, themeVar } from "../tauri";
 import { ensureInkContrast } from "../lib/color";
 import { CALM_SPEED } from "../gl/signal";
+import { AMBIENT_BLUR_PX, clampAmbientBlur } from "../gl/ambient";
 import {
   glReliefStyle,
   isSceneKey,
@@ -89,6 +90,13 @@ export interface TweaksState {
       (0.55 → ganho 1.5, o calibrado da v0.2.52); no pulse é o
       BEAT_DEPTH do pulso de amplitude. Via bgKnobs. */
   bgBeatDepth: number;
+  /** Desfoque do fundo animado fora do Tocando agora (modo ambient), em
+      px de tela: 0 = nítido, 8 = padrão, 16 = teto. Mexe SÓ no desfoque
+      do fundo: a saturação e o escurecimento do ambient ficam, e o vidro
+      da interface não tem nada com isso. No Tocando agora o fundo é
+      sempre nítido. Lido do store pelos dois motores (GlBackground por
+      quadro; no 2D, o App grava --bg-blur no .app-bg): não vai ao :root. */
+  bgBlur: number;
 
   // ── Loudness ────────────────────────────────────────────────
   /** Normalização de loudness ligada. Default ON (alvo streaming).
@@ -160,6 +168,7 @@ export const DEFAULTS: TweaksState = {
   bgSpeed: 1.0,
   bgBeatMode: "speed",
   bgBeatDepth: 0.55,
+  bgBlur: AMBIENT_BLUR_PX,
   loudnessNorm: true,
   loudnessTarget: -14,
   adaptiveInk: true,
@@ -391,9 +400,10 @@ export function applyTweaks(s: TweaksState = state()) {
   // Motor do bg: quem MONTA o canvas é o App (lê o store direto).
   writeData("bgEngine", s.bgEngine);
 
-  // Knobs do fundo (ganhos por banda, smoothing, velocidade, beat-sync):
-  // NÃO vão pro :root. SpectrumCanvas e GlBackground leem do store
-  // (bgKnobs / tweaks()).
+  // Knobs do fundo (ganhos por banda, smoothing, velocidade, beat-sync,
+  // desfoque): NÃO vão pro :root. SpectrumCanvas e GlBackground leem do
+  // store (bgKnobs / tweaks()); o desfoque do 2D vai como --bg-blur no
+  // próprio .app-bg (App.tsx), que só invalida o canvas.
 
   // Aviso pra quem MEDE o vidro (o card de letras do NowPlaying). Desde o
   // cfg-15 a escrita roda num rAF deste store; um rAF agendado por outro
@@ -657,6 +667,8 @@ export function loadTweaks() {
     // seria um canvas preto sem mensagem nenhuma.
     if (!isSceneKey(next.bgScene)) next.bgScene = DEFAULTS.bgScene;
     if (next.bgEngine !== "2d" && next.bgEngine !== "webgl") next.bgEngine = DEFAULTS.bgEngine;
+    // Desfoque do fundo: número em 0..16; fora disso grampeia, lixo cai no padrão.
+    next.bgBlur = clampAmbientBlur(next.bgBlur);
     // Cadeado da ponte: só o booleano `true` liga. Qualquer outro valor
     // salvo (string, número, localStorage editado) cai em Off — o
     // interruptor abre o app a quem está de fora, então falha fechado.

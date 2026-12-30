@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import {
   RELIEF_DEFAULT,
+  SCENE_AMBIENT_SHORTCUT,
   SCENE_KEYS,
   SCENE_META,
   SCENE_OFF_BUDGET,
@@ -11,10 +12,18 @@ import {
   setGlReliefOverride,
   setGlReliefStyle,
 } from "./meta";
+import { SCENES } from "./registry";
 
 afterEach(() => {
   setGlReliefOverride(null);
   setGlReliefStyle(RELIEF_DEFAULT);
+});
+
+describe("cenas com atalho no fundo desfocado", () => {
+  it("a lista do meta é a do registro (ambientDirect ou maxRows)", () => {
+    const fromDefs = SCENE_KEYS.filter((k) => SCENES[k].ambientDirect === true || SCENES[k].maxRows !== undefined);
+    expect([...SCENE_AMBIENT_SHORTCUT].sort()).toEqual([...fromDefs].sort());
+  });
 });
 
 describe("estilo do Relevo", () => {

@@ -11,7 +11,8 @@
    user está em /now-playing (ou cinema mode), "ambient" caso
    contrário. Animação persiste entre navegações. No 2D o
    ambient é filter CSS no wrapper; no WebGL o mesmo modo vai
-   por prop ao GlBackground e o motor desfoca na GPU.
+   por prop ao GlBackground e o motor desfoca na GPU. O quanto
+   desfoca é o knob Desfoque do Tweaks (bgBlur) nos dois.
 
    Atalhos globais: N (now playing), H (home), L (library), Esc
    (sai do cinema mode). Demais atalhos (Q, F, [, ], Ctrl/Cmd+K)
@@ -122,7 +123,15 @@ export default function App() {
       {/* Background global — UMA instância pro app inteiro. O motor
           vem do Tweaks; se o WebGL falhar em montar, glStatus.ok vira
           false e o 2D reassume sem o usuário ficar no escuro. */}
-      <div class="app-bg" data-mode={bgMode()} aria-hidden="true">
+      {/* --bg-blur: o knob Desfoque do Tweaks para o ambient do 2D (o
+          WebGL lê o store direto). Gravada AQUI, não no :root: assim só
+          o canvas reestila quando o slider anda. */}
+      <div
+        class="app-bg"
+        data-mode={bgMode()}
+        style={{ "--bg-blur": `${tweaks().bgBlur}px` }}
+        aria-hidden="true"
+      >
         <Show
           when={glEngineWanted(tweaks().bgEngine) && glStatus().ok !== false}
           fallback={<SpectrumCanvas />}

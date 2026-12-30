@@ -431,6 +431,62 @@ describe("arrasto de slider (cfg-15)", () => {
   });
 });
 
+describe("bgBlur (desfoque do fundo fora do Tocando agora)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    resetTweaks();
+  });
+
+  it("padrão de 8 px; estado salvo sem o campo fica no padrão", () => {
+    expect(DEFAULTS.bgBlur).toBe(8);
+    localStorage.setItem("kv-tweaks", "{}");
+    loadTweaks();
+    expect(tweaks().bgBlur).toBe(8);
+  });
+
+  it("valor salvo válido é preservado, inclusive 0 (fundo nítido)", () => {
+    localStorage.setItem("kv-tweaks", JSON.stringify({ bgBlur: 3 }));
+    loadTweaks();
+    expect(tweaks().bgBlur).toBe(3);
+    localStorage.setItem("kv-tweaks", JSON.stringify({ bgBlur: 0 }));
+    loadTweaks();
+    expect(tweaks().bgBlur).toBe(0);
+  });
+
+  it("valor salvo fora da faixa é grampeado em 0..16; lixo cai no padrão", () => {
+    for (const [saved, want] of [[99, 16], [-2, 0], ["12", 8], [null, 8], [{}, 8]] as const) {
+      localStorage.setItem("kv-tweaks", JSON.stringify({ bgBlur: saved }));
+      loadTweaks();
+      expect(tweaks().bgBlur).toBe(want);
+    }
+  });
+
+  it("arrastar o desfoque não escreve custom property nenhuma no :root", () => {
+    flushTweaks(); // quadro/timer reais pendentes de testes anteriores
+    vi.useFakeTimers();
+    resetTweaks();
+    loadTweaks();
+    flushTweaks();
+    const set = vi.spyOn(html().style, "setProperty");
+    const del = vi.spyOn(html().style, "removeProperty");
+    for (const v of [7, 6, 5, 4, 3]) updateTweak("bgBlur", v);
+    vi.advanceTimersByTime(20);
+    expect(set).not.toHaveBeenCalled();
+    expect(del).not.toHaveBeenCalled();
+    expect(tweaks().bgBlur).toBe(3);
+    set.mockRestore();
+    del.mockRestore();
+    flushTweaks();
+  });
+
+  it("Redefinir tudo volta aos 8 px", () => {
+    loadTweaks();
+    updateTweak("bgBlur", 14);
+    resetTweaks();
+    expect(tweaks().bgBlur).toBe(8);
+  });
+});
+
 describe("estilo do Relevo", () => {
   it("estado salvo inválido cai no padrão campo a campo e espelha no gl/meta", async () => {
     const { RELIEF_DEFAULT, glReliefStyle } = await import("../gl/meta");

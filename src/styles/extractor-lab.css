@@ -385,7 +385,10 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
    Instância única no shell. Canvas dentro nunca remonta — só o
    data-mode do wrapper recomputa em mudança de rota.
    focused: cheio, sem filtro (em /now-playing ou cinema mode).
-   ambient: opacity 0.80 + blur 8px + saturate 0.9 (demais views).
+   ambient: opacity 0.80 + blur + saturate 0.9 (demais views). O raio
+   do blur é o knob Desfoque do Tweaks (0 a 16 px, padrão 8): o App
+   grava --bg-blur NO PRÓPRIO .app-bg (nunca no :root: lá cada passo do
+   slider restilaria a árvore inteira).
    Transição de --dur-ambient (420 ms) entre modos.
    O filter/opacity do ambient vale SÓ para o motor 2D. Com o WebGL
    montado (GlBackground marca data-engine="webgl"), o motor faz o
@@ -417,7 +420,7 @@ iconify-icon { display: inline-flex; align-items: center; justify-content: cente
 }
 .app-bg[data-mode="ambient"]:not([data-engine="webgl"]) {
   opacity: 0.80;
-  filter: blur(8px) saturate(0.9);
+  filter: blur(var(--bg-blur, 8px)) saturate(0.9);
 }
 /* Marca entrando (o chunk do WebGL montou por cima do 2D do Suspense,
    ou o motor foi religado no Tweaks): o filter some na hora, sem a
