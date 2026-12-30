@@ -69,6 +69,7 @@ Parâmetros da página (`--query`):
 | `settle=<s>` | a cena desenha esses segundos (sinal simulado) antes da foto: cena com estado próprio aparece desenvolvida |
 | `every=<s>&from=<s>` | com `settle` e `shots`, fotografa também durante o settle, a cada `every` s a partir de `from` (`<cena>-t<s>.png`; com `every` < 1, `<cena>-f<nnnn>.png`, quadros de vídeo) |
 | `at=<s>,<s>` | com `replay` e `shots`: foto nesses instantes do replay (s desde o início), a cena desenhando os 8 s anteriores com o dt gravado (`replay-t<s>-<cena>.png`) |
+| `lava=<visual>` / `lava=all` | força o visual da Lava (`original`, `glass`, `contour`, `matte`; inválido cai no `original`, como no app); `all` mede as quatro na mesma rodada, cada uma com a cena recriada do zero (fotos do mesmo instante do ciclo): `lava-<visual>.png` |
 | `lavakick=<y>` | força a onda de calor do kick da Lava nessa altura (lados menores a partir da base), na força máxima: a foto do pior caso de brilho |
 | `lavamask` | junto de cada foto da Lava, `<base>-mask.png` do mesmo quadro: R = cera, G = frente, B = trás |
 | `cfg=ceo` / `cfg=default` | cfg do sinal no replay: `ceo` (padrão; Bass 0,30, Mid 0,15, Treble 0,10, smoothing 1,0, pulse, depth 1,0) ou os defaults do app. Sem replay, sempre os defaults |

@@ -33,6 +33,9 @@
      at=<s>,<s>   com replay e shots: fotos nesses instantes do replay (s desde o
                   início), a cena desenhando os 8 s anteriores com o dt
                   gravado: replay-t<s>-<cena>.png
+     lava=<look>  força o visual da Lava (original, glass, contour, matte; inválido
+                  cai no original, como no app); lava=all mede as quatro numa
+                  rodada, com um PNG de cada (lava-<look>.png)
      lavakick=<y> força a onda de calor do kick da Lava nessa altura (lados
                   menores a partir da base), na força máxima: a foto do pior
                   caso de brilho
@@ -86,11 +89,17 @@
 import { GlEngine } from "../../src/gl/engine";
 import { SCENES } from "../../src/gl/registry";
 import {
+  LAVA_LOOKS,
+  LAVA_LOOK_DEFAULT,
+  LAVA_LOOK_KEYS,
   RELIEF_LINES,
   SCENE_KEYS,
   SCENE_LABELS,
+  isLavaLook,
   sanitizeReliefStyle,
+  setGlLavaLook,
   setGlReliefOverride,
+  type LavaLook,
   type ReliefStyle,
   type SceneKey,
 } from "../../src/gl/meta";
@@ -164,7 +173,7 @@ function paletteFromQuery(v: string | null): GlPalette {
 interface SceneResult {
   key: string;
   label: string;
-  /** Relevo: "<linhas>-<forma>-<superfície>"; ausente nas outras cenas. */
+  /** Relevo: "<linhas>-<forma>-<superfície>"; Lava: o visual; ausente nas outras cenas. */
   variant?: string;
   /** Mediana dos 5 lotes, ms por quadro. */
   ms: number | null;
@@ -234,6 +243,7 @@ interface PlanItem {
   key: string;
   label: string;
   relief?: ReliefStyle;
+  lava?: LavaLook;
   shot: string;
 }
 
@@ -247,6 +257,9 @@ async function run(): Promise<void> {
   const shots = q.has("shots");
   const settle = Math.max(0, Math.min(60, Number(q.get("settle") ?? 0) || 0));
   const reliefQ = q.get("relief");
+  const lavaQ = q.get("lava");
+  const lavaPlan: LavaLook[] | null =
+    lavaQ === "all" ? [...LAVA_LOOK_KEYS] : lavaQ ? [isLavaLook(lavaQ) ? lavaQ : LAVA_LOOK_DEFAULT] : null;
   const every = Math.max(0, Number(q.get("every") ?? 0) || 0);
   const from = Math.max(0, Number(q.get("from") ?? 0) || 0);
   const lavaKickY = q.get("lavakick");
@@ -320,6 +333,15 @@ async function run(): Promise<void> {
           shot: `relief-${variantName(st)}.png`,
         });
       }
+    } else if (k === "lava" && lavaPlan) {
+      for (const look of lavaPlan) {
+        const lbl = LAVA_LOOKS.find((m) => m.key === look)?.label ?? look;
+        // Chave própria por visual: o motor recria a cena (estado do zero), e
+        // as fotos das variantes saem do MESMO instante do ciclo.
+        const vk = `lava#${look}`;
+        registry[vk] = SCENES.lava;
+        plan.push({ key: vk, label: `${SCENE_LABELS[k]} · ${lbl}`, lava: look, shot: `lava-${look}.png` });
+      }
     } else {
       plan.push({ key: k, label: SCENE_LABELS[k], shot: `${k}.png` });
     }
@@ -385,15 +407,17 @@ async function run(): Promise<void> {
     }
   }
 
-  for (const { key, label, relief, shot } of plan) {
+  for (const { key, label, relief, lava, shot } of plan) {
     const r: SceneResult = { key, label, ms: null, min: null, max: null, out: "", lit: null, glError: 0, error: null };
     if (relief) r.variant = variantName(relief);
+    if (lava) r.variant = lava;
     out.results.push(r);
     log(`medindo ${label}…`);
     await tick();
     // A cena lê o estilo a cada quadro: o override vale já no aquecimento
     // (que absorve a compilação da variante nova).
     setGlReliefOverride(relief ?? null);
+    setGlLavaLook(lava ?? LAVA_LOOK_DEFAULT);
     try {
       engine.setScene(key as SceneKey, xfade);
     } catch (e) {
@@ -475,7 +499,7 @@ async function run(): Promise<void> {
         // Máscara da Lava do MESMO quadro: redesenha com o mesmo sinal (relógio
         // parado, a cera não anda) com a máscara ligada.
         const maskShot = async (name: string) => {
-          if (!lavaMask || key !== "lava") return;
+          if (!lavaMask || !key.startsWith("lava")) return;
           setLavaDebugMask(true);
           engine.frame(shotSig, DT);
           litFraction(gl, full);
@@ -508,7 +532,7 @@ async function run(): Promise<void> {
         if (shots) await postShot(shot, full);
         if (shots) await maskShot(shot);
       }
-      if (key === "lava") r.note = `campo ${lavaFieldFormat() ?? "?"}`;
+      if (key.startsWith("lava")) r.note = `campo ${lavaFieldFormat() ?? "?"}`;
       log(`  ${r.ms} ms (min ${r.min}, max ${r.max}) · saída ${r.out} · acesos ${(r.lit * 100).toFixed(1)}%`);
     } catch (e) {
       r.error = e instanceof Error ? e.message : String(e);
@@ -516,6 +540,7 @@ async function run(): Promise<void> {
     }
   }
   setGlReliefOverride(null);
+  setGlLavaLook(LAVA_LOOK_DEFAULT);
   setLavaKickProbe(null);
   setLavaDebugMask(false);
   engine.dispose();

@@ -246,3 +246,54 @@ export const setGlReliefOverride = setReliefOverride;
 export function effectiveReliefStyle(): ReliefStyle {
   return reliefOverride() ?? reliefStyle();
 }
+
+/* ---------- visual da Lava (variantes em avaliação, 30/12/2026) ----------
+
+   O CEO achou a Lava com cara de "console anos 2000" (corpo opaco com
+   degradê aerografado, plástico com sombra e reflexo) e pediu opções "mais
+   2026" para escolher no app. A geometria é a mesma em todas; muda só a
+   pele (gl/scenes/lava.ts). "original" é a cena de antes, intacta e padrão.
+   A vencedora vira a pele única e as outras saem do código.
+
+   Quem escreve: o desktop espelha o Tweaks (store/tweaks.ts) em
+   setGlLavaLook; o celular não escreve e fica no padrão. O gl-bench escreve
+   direto (parâmetro lava=). */
+
+/** Ordem = ordem dos botões no painel. */
+export const LAVA_LOOKS = [
+  {
+    key: "original",
+    label: "Original",
+    hint: "A cera de antes: corpo opaco com volume, sombra e reflexo",
+  },
+  {
+    key: "glass",
+    label: "Vidro",
+    hint: "Corpo quase transparente, com a luz no aro e onde a cera afina",
+  },
+  {
+    key: "contour",
+    label: "Contorno",
+    hint: "A cera em curvas de nível: a silhueta e poucas linhas para dentro",
+  },
+  {
+    key: "matte",
+    label: "Fosca",
+    hint: "Cera fosca que brilha pela espessura, com halo suave e grão de filme",
+  },
+] as const;
+
+export type LavaLook = (typeof LAVA_LOOKS)[number]["key"];
+
+export const LAVA_LOOK_KEYS: readonly LavaLook[] = LAVA_LOOKS.map((m) => m.key);
+
+export const LAVA_LOOK_DEFAULT: LavaLook = "original";
+
+export function isLavaLook(v: unknown): v is LavaLook {
+  return typeof v === "string" && (LAVA_LOOK_KEYS as readonly string[]).includes(v);
+}
+
+const [lavaLook, setLavaLook] = createSignal<LavaLook>(LAVA_LOOK_DEFAULT);
+/** Preferência do usuário (desktop: espelho do Tweaks). A cena lê a cada quadro. */
+export const glLavaLook = lavaLook;
+export const setGlLavaLook = setLavaLook;

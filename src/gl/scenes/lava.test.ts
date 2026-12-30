@@ -14,7 +14,17 @@ import { describe, it, expect } from "vitest";
 import fx from "../__fixtures__/fft-real-2609.json";
 import { decodeFixture, type FftFixture } from "../fftReplay";
 import { createGlSignal, stepGlSignal, DEFAULT_GL_CFG, type GlCfg } from "../signal";
-import { LAVA_BACK_DL, LAVA_COLORS, LAVA_RAMP, createLavaState, lavaColors, stepLavaState } from "./lava";
+import {
+  LAVA_BACK_DL,
+  LAVA_COLORS,
+  LAVA_LOOK_COLORS,
+  LAVA_LOOK_STOPS,
+  LAVA_RAMP,
+  createLavaState,
+  lavaColors,
+  lavaLookColors,
+  stepLavaState,
+} from "./lava";
 
 /* ---------- OKLab, independente do código da cena ---------- */
 
@@ -108,12 +118,13 @@ describe("cor contínua: capa mudando devagar nunca faz a rampa saltar", () => {
   // gama sem a cor mudar à vista.)
   const LIMITE = 0.02;
   type Rgb = [number, number, number];
-  function maxJump(steps: number, at: (t: number) => [Rgb, Rgb]): number {
-    const prev = new Float32Array(LAVA_COLORS * 3), cur = new Float32Array(LAVA_COLORS * 3);
+  type ColorsFn = (ink: Rgb, ink2: Rgb, out: Float32Array) => void;
+  function maxJump(steps: number, at: (t: number) => [Rgb, Rgb], fn: ColorsFn = lavaColors, n = LAVA_COLORS): number {
+    const prev = new Float32Array(n * 3), cur = new Float32Array(n * 3);
     let worst = 0;
     for (let i = 0; i <= steps; i++) {
       const [ink, ink2] = at(i / steps);
-      lavaColors(ink, ink2, cur);
+      fn(ink, ink2, cur);
       if (i > 0)
         for (let j = 0; j < cur.length; j += 3) {
           const p = oklab(prev[j], prev[j + 1], prev[j + 2]), c = oklab(cur[j], cur[j + 1], cur[j + 2]);
@@ -136,6 +147,23 @@ describe("cor contínua: capa mudando devagar nunca faz a rampa saltar", () => {
   });
   it("a segunda cor (amarelo, vizinha do laranja) perde a saturação até o cinza", () => {
     expect(maxJump(400, (t) => [LARANJA, hueRgb(60, 0.75 * (1 - t))])).toBeLessThan(LIMITE);
+  });
+  // As variantes (Vidro, Contorno, Fosca) passam pelos mesmos quatro morphs.
+  describe.each(["glass", "contour", "matte"] as const)("variante %s", (look) => {
+    const fn: ColorsFn = (ink, ink2, out) => lavaLookColors(look, ink, ink2, out);
+    const jump = (steps: number, at: (t: number) => [Rgb, Rgb]) => maxJump(steps, at, fn, LAVA_LOOK_COLORS);
+    it("a capa dá a volta no círculo (uma cor só)", () => {
+      expect(jump(1440, (t) => [hueRgb(360 * t), hueRgb(360 * t)])).toBeLessThan(LIMITE);
+    });
+    it("a capa dá a volta, segunda cor parada no azul", () => {
+      expect(jump(1440, (t) => [hueRgb(360 * t), AZUL])).toBeLessThan(LIMITE);
+    });
+    it("a segunda cor dá a volta, capa parada no laranja", () => {
+      expect(jump(1440, (t) => [LARANJA, hueRgb(360 * t)])).toBeLessThan(LIMITE);
+    });
+    it("a segunda cor perde a saturação até o cinza", () => {
+      expect(jump(400, (t) => [LARANJA, hueRgb(60, 0.75 * (1 - t))])).toBeLessThan(LIMITE);
+    });
   });
   it("a segunda cor vizinha entra de verdade no alto da rampa", () => {
     // senão a continuidade acima passaria com a segunda cor ignorada
@@ -252,5 +280,37 @@ describe("reação no sinal real (fft-real-2609, 12 min)", () => {
     // ritmo 0,6 do relógio do sinal; o calor soma no máximo +50 %
     expect(Number.isFinite(def.tau)).toBe(true);
     expect(def.tau).toBeGreaterThan(0.6 * 0.5 * def.secs);
+  });
+});
+
+describe("variantes: L fixo do OKLab por papel, a capa decide o matiz", () => {
+  const capas: [string, [number, number, number], [number, number, number]][] = [];
+  for (let h = 0; h < 360; h += 30) capas.push([`matiz ${h}°`, hueRgb(h), hueRgb(h)]);
+  capas.push(["verde-limão 9af425", hex("9af425"), hex("9af920")]);
+  capas.push(["azul 2a6fdb", hex("2a6fdb"), hex("2a6fdb")]);
+  capas.push(["cinza (capa acromática)", [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]]);
+
+  describe.each(["glass", "contour", "matte"] as const)("%s", (look) => {
+    it.each(capas)("%s", (_n, ink, ink2) => {
+      const out = new Float32Array(LAVA_LOOK_COLORS * 3);
+      lavaLookColors(look, ink, ink2, out);
+      expect(out.every((v) => v >= -1e-4 && v <= 1 + 1e-4)).toBe(true);
+      const stops = LAVA_LOOK_STOPS[look];
+      for (let k = 0; k < stops.length; k++)
+        expect(oklabL(out[3 * k], out[3 * k + 1], out[3 * k + 2])).toBeCloseTo(stops[k].L, 2);
+      // papéis não usados ficam pretos
+      for (let k = stops.length; k < LAVA_LOOK_COLORS; k++) expect(out[3 * k] + out[3 * k + 1] + out[3 * k + 2]).toBe(0);
+    });
+
+    it("o papel sem giro de matiz sai no tom da capa", () => {
+      const k = LAVA_LOOK_STOPS[look].findIndex((st) => st.dh === 0 || Math.abs(st.dh) <= 4);
+      for (const h of [0, 60, 120, 200, 260, 320]) {
+        const ink = hueRgb(h);
+        const out = new Float32Array(LAVA_LOOK_COLORS * 3);
+        lavaLookColors(look, ink, ink, out);
+        const got = oklabHC(out[3 * k], out[3 * k + 1], out[3 * k + 2]);
+        expect(hueGap(got.h, oklabHC(...ink).h)).toBeLessThan(6);
+      }
+    });
   });
 });

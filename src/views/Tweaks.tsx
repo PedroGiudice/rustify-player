@@ -45,6 +45,7 @@ import {
   type TweaksState,
 } from "../store/tweaks";
 import {
+  LAVA_LOOKS,
   RELIEF_LINES,
   reliefHasSurface,
   glStatus,
@@ -328,6 +329,22 @@ function GlSection() {
             <ReliefControls />
           </div>
         </details>
+      </Show>
+      <Show when={tweaks().bgScene === "lava"}>
+        <Choice
+          label="Visual"
+          value={tweaks().lavaLook}
+          options={LAVA_LOOKS.map((m) => [m.key, m.label] as [typeof m.key, string])}
+          wrap
+          titles={(k) => LAVA_LOOKS.find((m) => m.key === k)?.hint}
+          onPick={(k) => {
+            // Variante que não compilou derrubou o motor pro 2D; escolher
+            // outra é tentar de novo, como nos botões de Cena.
+            if (glStatus().ok === false) resetGlStatus();
+            updateTweak("lavaLook", k);
+          }}
+        />
+        <div class="tweaks__hint">Variantes em avaliação.</div>
       </Show>
       <Show when={glStatus().ok === true}>
         {/* O nome do renderer vem mascarado pelo WebKitGTK ("Apple GPU"

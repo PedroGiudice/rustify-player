@@ -26,6 +26,14 @@
    da frente (a luz vem de baixo). Gota pequena não leva aro nem sombra.
    Halo curto e emissivo em volta da cera; o resto é preto puro.
 
+   VARIANTES DA PELE (30/12/2026, em avaliação; gl/meta.ts LAVA_LOOKS): o
+   CEO achou a pele acima "console anos 2000". A geometria e o campo são os
+   mesmos; muda só o passe 2, um programa por variante (lookSkin), com a cor
+   em lavaLookColors. "original" segue no FS_SKIN intacto (imagem idêntica
+   byte a byte no gl-bench). Vidro: corpo transparente, aro fino + Fresnel
+   pela espessura. Contorno: silhueta e duas isolinhas do campo. Fosca:
+   brilho pela espessura, halo pela cauda do campo, grão de filme.
+
    TUBULAÇÃO:
      passe 1, a 1/FIELD_SCALE por eixo e A CADA FIELD_EVERY QUADROS: campo
        e altura-no-corpo das duas camadas (todas as elipses, shader
@@ -69,6 +77,7 @@ import type { GlSignal } from "../signal";
 import { drive } from "../react";
 import { createKickTrigger, stepKickTrigger, type KickTrigger } from "../kick";
 import { srgbToOklch, writeOklch } from "../paintPalette";
+import { glLavaLook, type LavaLook } from "../meta";
 import {
   LAVA_ELLS,
   LAVA_S,
@@ -243,12 +252,17 @@ export const LAVA_COLORS = 12;
  * alto da rampa vai até o tom dela em vez do âmbar sintético. Contínua nas
  * duas cores: o morph de capa do app nunca faz a rampa saltar.
  */
+/** Peso da segunda cor no alto da rampa (0..1, contínuo; ver INK2_*). */
+function ink2Weight(a: { h: number }, b: { h: number; c: number }): number {
+  const gap = hueDist(a.h, b.h);
+  return smooth01(INK2_C[0], INK2_C[1], b.c) * smooth01(INK2_GAP_IN[0], INK2_GAP_IN[1], gap) *
+    (1 - smooth01(INK2_GAP_OUT[0], INK2_GAP_OUT[1], gap));
+}
+
 export function lavaColors(ink: ArrayLike<number>, ink2: ArrayLike<number>, out: Float32Array): void {
   const a = srgbToOklch(ink[0], ink[1], ink[2]);
   const b = srgbToOklch(ink2[0], ink2[1], ink2[2]);
-  const gap = hueDist(a.h, b.h);
-  const w2 = smooth01(INK2_C[0], INK2_C[1], b.c) * smooth01(INK2_GAP_IN[0], INK2_GAP_IN[1], gap) *
-    (1 - smooth01(INK2_GAP_OUT[0], INK2_GAP_OUT[1], gap));
+  const w2 = ink2Weight(a, b);
   const c = Math.min(Math.max(a.c, 0.02), C_MAX);
   for (let back = 0; back < 2; back++)
     for (let k = 0; k < LAVA_RAMP.length; k++) {
@@ -263,6 +277,68 @@ export function lavaColors(ink: ArrayLike<number>, ink2: ArrayLike<number>, out:
     }
   writeOklch(0.19, Math.min(a.c, 0.1), rotateToward(a.h, WARM_PIVOT, -10), out, 30);
   writeOklch(0.24, Math.min(a.c, 0.11), rotateToward(a.h, WARM_PIVOT, 12), out, 33);
+}
+
+/* ---------- cor das variantes (Vidro, Contorno, Fosca) ----------
+   Mesma doutrina da rampa: claridade FIXA por papel (L do OKLab), a capa dá
+   o matiz (girado em direção ao âmbar pelo mesmo rotateToward contínuo) e o
+   croma; a segunda cor entra pelo mesmo peso contínuo nos papéis quentes. */
+
+/** Cores por variante; os papéis não usados ficam pretos. */
+export const LAVA_LOOK_COLORS = 6;
+
+type LookStop = { readonly L: number; readonly dh: number; readonly c: number };
+/** Papéis de cor de cada variante, na ordem do uniform uLook[]. As claridades
+    de luz (aro, linha, miolo) ficam abaixo do que a área de 48 px aguenta
+    porque a luz é fina (Vidro, Contorno) ou porque o miolo é o único ponto
+    claro (Fosca, L 0,54 contra o alto da rampa da Original, 0,575). */
+export const LAVA_LOOK_STOPS: Readonly<Record<"glass" | "contour" | "matte", readonly LookStop[]>> = {
+  glass: [
+    { L: 0.86, dh: 10, c: 0.55 }, // 0 aro da frente
+    { L: 0.6, dh: -4, c: 0.8 }, // 1 aro de trás
+    { L: 0.17, dh: 0, c: 0.6 }, // 2 véu da frente
+    { L: 0.13, dh: -8, c: 0.6 }, // 3 véu de trás
+  ],
+  contour: [
+    { L: 0.84, dh: 10, c: 0.65 }, // 0 linha da frente
+    { L: 0.55, dh: -6, c: 0.9 }, // 1 linha de trás
+    { L: 0.15, dh: 0, c: 0.6 }, // 2 preenchimento da frente
+    { L: 0.11, dh: -8, c: 0.6 }, // 3 preenchimento de trás
+  ],
+  matte: [
+    { L: 0.56, dh: 8, c: 0.9 }, // 0 miolo da frente (o mais grosso)
+    { L: 0.27, dh: -4, c: 1.0 }, // 1 borda da frente (o mais fino)
+    { L: 0.42, dh: 4, c: 0.9 }, // 2 miolo de trás
+    { L: 0.2, dh: -8, c: 1.0 }, // 3 borda de trás
+    { L: 0.3, dh: -6, c: 0.9 }, // 4 halo da frente
+    { L: 0.24, dh: -10, c: 0.9 }, // 5 halo de trás
+  ],
+};
+/** Acima desta claridade o teto de croma também cai (tom claro saturado sai
+    da gama do sRGB; o encaixe por busca binária é contínuo, o teto só evita
+    pedir o impossível). */
+const LIGHT_C_KNEE = 0.7;
+
+/** As cores da variante em sRGB 0..1, em `out` (LAVA_LOOK_COLORS * 3). */
+export function lavaLookColors(
+  look: "glass" | "contour" | "matte",
+  ink: ArrayLike<number>,
+  ink2: ArrayLike<number>,
+  out: Float32Array,
+): void {
+  const a = srgbToOklch(ink[0], ink[1], ink[2]);
+  const b = srgbToOklch(ink2[0], ink2[1], ink2[2]);
+  const w2 = ink2Weight(a, b);
+  const c = Math.min(Math.max(a.c, 0.02), C_MAX);
+  const stops = LAVA_LOOK_STOPS[look];
+  out.fill(0);
+  for (let k = 0; k < stops.length; k++) {
+    const st = stops[k];
+    let h = rotateToward(a.h, WARM_PIVOT, st.dh);
+    if (w2 > 0 && st.dh > 0) h = mixHue(h, mixHue(a.h, b.h, st.dh / 18), w2);
+    const cap = C_MAX * Math.min(1, st.L / DARK_C_KNEE, (1 - st.L) / (1 - LIGHT_C_KNEE));
+    writeOklch(st.L, Math.min(c * st.c, cap), h, out, k * 3);
+  }
 }
 
 /* ---------- estado na CPU ---------- */
@@ -387,21 +463,8 @@ void main() {
   outColor = vec4(vec2(fa, fb) * uEnc.x + uEnc.y, vec2(ha, hb) * uEnc.z + uEnc.w);
 }`;
 
-/** Passe 2: isolinha do campo ampliado e a pele. */
-const FS_SKIN = HEAD + FS_COMMON + `
-uniform sampler2D uField;
-uniform vec2 uFieldSize;   // região do campo em uso (texels)
-uniform vec2 uFieldTex;    // tamanho da textura (a região pode ser menor)
-uniform vec4 uEnc;
-uniform vec2 uExt;
-uniform vec3 uRampF[5], uRampB[5];   // rampa de calor: brasa -> corpo -> âmbar
-uniform vec3 uHalo, uHaloW;
-uniform float uMidHeat, uDebug;
-uniform vec2 uKick;                  // altura da onda de calor (lado menor) e força
-
-${GLSL_H21}
-
-// Reconstrução B-spline cúbica em 4 leituras bilineares (Sigg e Hadwiger).
+/** Leitura do campo na pele: B-spline cúbica (todas as variantes). */
+const GLSL_FIELD_AT = `// Reconstrução B-spline cúbica em 4 leituras bilineares (Sigg e Hadwiger).
 // A bilinear deixava a isolinha com quinas a cada texel (4 px): no pescoço
 // fino, degraus visíveis. A B-spline é suave (C2) e alisa um pouco o campo.
 vec4 cubicW(float v) {
@@ -425,7 +488,23 @@ vec4 fieldAt(vec2 uv) {
   vec4 s2 = textureLod(uField, o.xw, 0.0), s3 = textureLod(uField, o.yw, 0.0);
   float sx = s.x / (s.x + s.y), sy = s.z / (s.z + s.w);
   return mix(mix(s3, s2, sx), mix(s1, s0, sx), sy);
-}
+}`;
+
+/** Passe 2: isolinha do campo ampliado e a pele. */
+const FS_SKIN = HEAD + FS_COMMON + `
+uniform sampler2D uField;
+uniform vec2 uFieldSize;   // região do campo em uso (texels)
+uniform vec2 uFieldTex;    // tamanho da textura (a região pode ser menor)
+uniform vec4 uEnc;
+uniform vec2 uExt;
+uniform vec3 uRampF[5], uRampB[5];   // rampa de calor: brasa -> corpo -> âmbar
+uniform vec3 uHalo, uHaloW;
+uniform float uMidHeat, uDebug;
+uniform vec2 uKick;                  // altura da onda de calor (lado menor) e força
+
+${GLSL_H21}
+
+${GLSL_FIELD_AT}
 
 // Rampa de 5 paradas, linear por trecho (índices constantes, sem laço; com
 // smoothstep em cada trecho a cena custava mais 10 %).
@@ -530,12 +609,187 @@ void main() {
   outColor = vec4(clamp(mix(col, vec3(max(A.x, A.y), A.x, A.y), uDebug), 0.0, 1.0), 1.0);
 }`;
 
+/* ---------- pele das variantes ----------
+   Mesmo campo, mesma leitura (GLSL_FIELD_AT), mesma saída antecipada no
+   preto; muda só como a cera é pintada. Cada variante é um programa
+   próprio, compilado na primeira vez que é escolhida: a Original segue com
+   o FS_SKIN intacto (imagem idêntica) e nenhuma paga ramo da outra.
+
+   LINHA NO AMBIENT: toda luz fina (aro do Vidro, linhas do Contorno) tem
+   largura em px de referência (REF_ROWS) vezes k, com piso de LINE_MIN_PX
+   pixels da saída. Quando o piso engrossa a linha (no ambient direto a
+   cena desenha a 1/4: k = 0,25), a intensidade cai na mesma proporção, e
+   a integral de brilho atravessando a linha fica a mesma da tela cheia. */
+
+/** Largura mínima de meia linha, em pixels da saída (abaixo disso o
+    perfil triangular serrilha). */
+const LINE_MIN_PX = 0.7;
+/** Vidro: meia-largura do aro (px a REF_ROWS), alcance do brilho que vaza
+    para fora e os ganhos do aro, do Fresnel e do vazamento. */
+const GLASS_HAIR = 1.4;
+const GLASS_BLOOM = 12;
+const GLASS_HAIR_GAIN = 1.0;
+const GLASS_FRES_GAIN = 0.9;
+const GLASS_BLOOM_GAIN = 0.15;
+/** Vidro: quanto da camada de trás passa através da da frente. */
+const GLASS_TRANSMIT = 0.6;
+/** Contorno: níveis do campo das linhas (1 = silhueta). Numa elipse isolada
+    o campo vale ((1 - ρ²/S)/T^(1/3))³, então 2,4 / 3,9 ficam em ρ ≈ 0,68 /
+    0,38 do raio: linhas a ~1/3 do raio umas das outras. */
+const CONTOUR_LEVELS = [1.0, 2.4, 3.9] as const;
+/** Peso (opacidade) e meia-largura (px a REF_ROWS) de cada nível, caindo
+    para dentro. */
+const CONTOUR_W = [1.0, 0.55, 0.32] as const;
+const CONTOUR_HW = [1.5, 1.2, 1.0] as const;
+/** Linha interna só onde a distância até o nível vizinho passa disto (px a
+    REF_ROWS): gota pequena não vira feixe de anéis (o CEO reprovou textura
+    fina repetida). Some entre o primeiro e chega inteira no segundo. */
+const CONTOUR_GAP = [16, 30] as const;
+/** Raio de curvatura (px a REF_ROWS) abaixo do qual a linha interna some. */
+const CONTOUR_RMIN = [18, 36] as const;
+/** Contorno: o que a frente deixa passar da camada de trás. */
+const CONTOUR_TRANSMIT = 0.45;
+/** Fosca: ganho da espessura (1 = o miolo só no centro da esfera), ganho
+    do halo e amplitude do grão (multiplicativo, ±metade disto). */
+const MATTE_THICK = 1.0;
+const MATTE_HALO_GAIN = 0.4;
+const MATTE_GRAIN = 0.07;
+/** Fosca: tamanho do grão (px a REF_ROWS; piso de 1 px da saída) e de
+    quantos em quantos quadros ele muda (60/3 = 20 Hz, cadência de filme). */
+const MATTE_GRAIN_PX = 2.5;
+export const MATTE_GRAIN_EVERY = 3;
+
+const f1 = (v: number) => v.toFixed(4);
+
+/** Corpo de cada variante: escreve `col` a partir de F, D, A, L, k, glow. */
+const LOOK_BODY: Record<"glass" | "contour" | "matte", string> = {
+  // VIDRO. Corpo transparente, luz na borda. Fresnel pela espessura: o campo
+  // de uma elipse isolada é ((1 - ρ²/S)/T^(1/3))³ com T^(1/3) = 1 - 1/S, então
+  // cos²θ de uma esfera de mesmo campo é (S - 1)(F^(1/3) - 1). (1 - cosθ)³
+  // vale 1 na borda e cai em ~10 % do raio: na gota e no pescoço, onde o campo
+  // não sobe muito, a luz se acumula por dentro. Aro fino de largura
+  // constante na tela por cima, e um vazamento curto para fora.
+  glass: `
+  vec2 hw = max(vec2(${f1(GLASS_HAIR)} * k), vec2(${f1(LINE_MIN_PX)}));
+  vec2 hg = ${f1(GLASS_HAIR)} * k / hw;
+  vec2 hair = clamp(1.0 - abs(D - hw) / hw, 0.0, 1.0) * hg;
+  vec2 c2 = clamp(${f1(LAVA_S - 1)} * (pow(max(F, vec2(1e-3)), vec2(1.0 / 3.0)) - 1.0), 0.0, 1.0);
+  vec2 fr = 1.0 - sqrt(c2);
+  fr *= fr * fr;
+  fr *= A;
+  vec2 ob = clamp(1.0 + D / (${f1(GLASS_BLOOM)} * k), 0.0, 1.0);
+  vec2 bloom = ob * ob * ob * (1.0 - A);
+  // luz de baixo (a lâmpada): o aro que olha para baixo um pouco mais aceso
+  vec2 lit = 0.6 + 0.4 * clamp(vec2(Fy.x / L.x, Fy.y / L.y), 0.0, 1.0);
+  float gain = 0.8 + 0.25 * uHeat + 0.6 * glow;
+  float fg = ${f1(GLASS_FRES_GAIN)} + 2.0 * uMidHeat;
+  vec2 light = (hair * ${f1(GLASS_HAIR_GAIN)} + fr * fg + bloom * ${f1(GLASS_BLOOM_GAIN)}) * lit * gain;
+  // véu por absorção: mais cor onde o corpo é grosso, quase nada na borda
+  vec2 veil = A * (0.3 + 0.7 * sqrt(c2));
+  vec3 back = uLook[1] * light.y * 0.65 + uLook[3] * veil.y;
+  vec3 front = uLook[0] * light.x + uLook[2] * veil.x;
+  col += back * (1.0 - ${f1(1 - GLASS_TRANSMIT)} * A.x) + front;`,
+
+  // CONTORNO. Curvas de nível do próprio campo: a distância em pixels até o
+  // nível é (F - nível)/|∇F|. Linha interna some onde a vizinha fica perto
+  // (CONTOUR_GAP) e onde o campo quase não inclina (cume e sela: o nível
+  // nascendo num ponto viraria mancha). Quando o pescoço rompe, as linhas se
+  // reorganizam sozinhas: são isolinhas do mesmo campo.
+  contour: `
+  float gain = 0.82 + 0.22 * uHeat + 0.5 * glow;
+  float inner = 1.0 + 2.5 * uMidHeat;
+  // raio de curvatura da isolinha (px): 1/|div n|, n = ∇F/|∇F|. Anel recém-
+  // nascido num cume e quina de sela têm raio pequeno: a linha interna some
+  // ali (a silhueta nunca; é ela que mostra o pescoço rompendo)
+  vec2 kap = abs(dFdx(Fx / L) + dFdy(Fy / L)) + 1e-4;
+  vec2 curv = smoothstep(vec2(${f1(CONTOUR_RMIN[0])} * k), vec2(${f1(CONTOUR_RMIN[1])} * k), 1.0 / kap);
+  vec2 lines = vec2(0.0);
+${CONTOUR_LEVELS.map((lv, i) => {
+  const gapGuard =
+    i === 0
+      ? ""
+      : `
+    vec2 sp${i} = ${f1(lv - CONTOUR_LEVELS[i - 1])} / L / k;
+    w${i} *= smoothstep(vec2(${f1(CONTOUR_GAP[0])}), vec2(${f1(CONTOUR_GAP[1])}), sp${i})
+          * smoothstep(vec2(0.002), vec2(0.005), L / k) * curv * inner;`;
+  return `  {
+    vec2 hw${i} = max(vec2(${f1(CONTOUR_HW[i])} * k), vec2(${f1(LINE_MIN_PX)}));
+    vec2 w${i} = vec2(${f1(CONTOUR_W[i])}) * ${f1(CONTOUR_HW[i])} * k / hw${i};${gapGuard}
+    lines += clamp(1.0 - abs((F - ${f1(lv)}) / L) / hw${i}, 0.0, 1.0) * w${i};
+  }`;
+}).join("\n")}
+  lines *= gain;
+  vec3 back = uLook[1] * lines.y * 0.8 + uLook[3] * A.y;
+  vec3 front = uLook[0] * lines.x + uLook[2] * A.x;
+  col += back * (1.0 - ${f1(1 - CONTOUR_TRANSMIT)} * A.x) + front;`,
+
+  // FOSCA. Sem luz direcional: a cor vai da borda (fina, escura) ao miolo
+  // (grosso, claro) pela ESPESSURA do corpo, a de uma esfera de mesmo campo:
+  // cos²θ = 1 - ρ² = (S - 1)(F^(1/3) - 1) (ver o Vidro). Em cos² (não cos) o
+  // degradê se espalha pelo raio todo em vez de colar na borda. Fora da
+  // silhueta, a cauda do campo abaixo do limiar é o halo: some em F = EARLY_F
+  // (sem degrau na saída antecipada) e para na borda num degrau nítido. Grão
+  // de filme em blocos de ~2,5 px, multiplicativo (o preto segue preto).
+  matte: `
+  vec2 th = clamp(${f1(LAVA_S - 1)} * (pow(max(F, vec2(1e-3)), vec2(1.0 / 3.0)) - 1.0), 0.0, 1.0);
+  vec2 t = clamp(th * ${f1(MATTE_THICK)} + 0.6 * uMidHeat + 0.25 * glow + 0.12 * uHeat, 0.0, 1.0);
+  vec2 hq = clamp((F - ${f1(EARLY_F)}) * ${f1(1 / (1 - EARLY_F))}, 0.0, 1.0);
+  vec2 halo = hq * hq * hq * (1.0 - A) * ${f1(MATTE_HALO_GAIN)} * (1.0 + 0.3 * uHeat + 0.8 * glow);
+  col += uLook[5] * halo.y * 0.7;
+  col = mix(col, mix(uLook[3], uLook[2], t.y), A.y);
+  col += uLook[4] * halo.x;
+  col = mix(col, mix(uLook[1], uLook[0], t.x), A.x);
+  col *= 1.0 + ${f1(LAVA_KICK_GAIN)} * glow;
+  float gs = max(1.0, ${f1(MATTE_GRAIN_PX)} * k);
+  col *= 1.0 + (h21(floor(gl_FragCoord.xy / gs) + uGrain) - 0.5) * ${f1(MATTE_GRAIN)};`,
+};
+
+/** Passe 2 das variantes. */
+function lookSkin(look: "glass" | "contour" | "matte"): string {
+  return HEAD + FS_COMMON + `
+uniform sampler2D uField;
+uniform vec2 uFieldSize, uFieldTex;
+uniform vec4 uEnc;
+uniform vec2 uExt;
+uniform vec3 uLook[${LAVA_LOOK_COLORS}];
+uniform float uMidHeat, uDebug, uHeat;
+uniform vec2 uKick, uGrain;
+
+${GLSL_H21}
+
+${GLSL_FIELD_AT}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float k = uRes.y / ${REF_ROWS.toFixed(1)};
+  float y = uv.y * uExt.y;
+  vec4 T = textureLod(uField, uv * uFieldSize / uFieldTex, 0.0);
+  if (max(T.r, T.g) > ${(EARLY_F * 0.5).toFixed(3)} * uEnc.x + uEnc.y) T = fieldAt(uv);
+  vec2 F = (T.rg - uEnc.y) / uEnc.x;
+  vec2 Fx = dFdx(F), Fy = dFdy(F);
+  vec2 L = sqrt(Fx * Fx + Fy * Fy) + 1e-6;
+  if (max(F.x, F.y) < ${EARLY_F.toFixed(3)}) {
+    outColor = vec4(mix(uCanvas, vec3(0.0), uDebug), 1.0);
+    return;
+  }
+  vec2 D = (F - 1.0) / L;
+  vec2 A = clamp(D + 0.5, 0.0, 1.0);
+  float kz = (y - uKick.x) / 0.15;
+  float glow = uKick.y * exp(-kz * kz);
+  vec3 col = uCanvas;
+${LOOK_BODY[look]}
+  col += (h21(gl_FragCoord.xy) - 0.5) / 255.0;
+  outColor = vec4(clamp(mix(col, vec3(max(A.x, A.y), A.x, A.y), uDebug), 0.0, 1.0), 1.0);
+}`;
+}
+
 const COLOR_RAMP_F = 0;
 const COLOR_RAMP_B = 15;
 
 class Lava implements GlScene {
   private readonly progField: Program;
-  private readonly progSkin: Program;
+  /** Pele por variante (gl/meta.ts LAVA_LOOKS), compilada na 1ª escolha. */
+  private readonly skins = new Map<LavaLook, Program>();
   private field: Target | null = null;
   /** Região do campo em uso: a textura só cresce, e o ambient direto (cena
       a 1/4) usa um pedaço dela, sem realocar a cada troca de modo. */
@@ -546,18 +800,32 @@ class Lava implements GlScene {
   private readonly st: LavaState = createLavaState();
   private readonly model: LavaModel = createLavaModel();
   private readonly colors = new Float32Array(LAVA_COLORS * 3);
+  private readonly lookColors = new Float32Array(LAVA_LOOK_COLORS * 3);
   private readonly seen = new Float32Array(6).fill(NaN);
+  private seenLook: LavaLook | null = null;
+  /** Quadros desenhados com dt > 0 (cadência do grão da Fosca). */
+  private frames = 0;
   /** Quadros desde o último campo (FIELD_EVERY); -1 = campo inválido. */
   private sinceField = -1;
 
   constructor(private readonly ctx: SceneCtx) {
     this.progField = makeProgram(ctx.gl, VS_TRI, FS_FIELD, { label: "lava/campo" });
     try {
-      this.progSkin = makeProgram(ctx.gl, VS_TRI, FS_SKIN, { label: "lava/pele" });
+      this.skin(glLavaLook());
     } catch (e) {
       this.progField.dispose();
       throw e;
     }
+  }
+
+  private skin(look: LavaLook): Program {
+    let p = this.skins.get(look);
+    if (p) return p;
+    p = look === "original"
+      ? makeProgram(this.ctx.gl, VS_TRI, FS_SKIN, { label: "lava/pele" })
+      : makeProgram(this.ctx.gl, VS_TRI, lookSkin(look), { label: `lava/pele-${look}` });
+    this.skins.set(look, p);
+    return p;
   }
 
   /** Região do campo para o tamanho novo; a textura só é recriada quando
@@ -580,13 +848,16 @@ class Lava implements GlScene {
     fieldFormat = this.field.half ? "RGBA16F" : "RGBA8";
   }
 
-  private syncColors(pal: ScenePalette): void {
+  private syncColors(pal: ScenePalette, look: LavaLook): void {
     const s = this.seen;
-    if (s[0] === pal.ink[0] && s[1] === pal.ink[1] && s[2] === pal.ink[2] &&
+    if (look === this.seenLook &&
+        s[0] === pal.ink[0] && s[1] === pal.ink[1] && s[2] === pal.ink[2] &&
         s[3] === pal.ink2[0] && s[4] === pal.ink2[1] && s[5] === pal.ink2[2]) return;
     s[0] = pal.ink[0]; s[1] = pal.ink[1]; s[2] = pal.ink[2];
     s[3] = pal.ink2[0]; s[4] = pal.ink2[1]; s[5] = pal.ink2[2];
-    lavaColors(pal.ink, pal.ink2, this.colors);
+    this.seenLook = look;
+    if (look === "original") lavaColors(pal.ink, pal.ink2, this.colors);
+    else lavaLookColors(look, pal.ink, pal.ink2, this.lookColors);
   }
 
   frame(sig: GlSignal, pal: ScenePalette, dt: number, w: number, h: number): void {
@@ -598,7 +869,10 @@ class Lava implements GlScene {
     const field = this.field!;
     const st = this.st;
     stepLavaState(st, sig, dt);
-    this.syncColors(pal);
+    const look = glLavaLook();
+    const C = this.skin(look);
+    this.syncColors(pal, look);
+    if (dt > 0) this.frames++;
     const gl = this.ctx.gl;
     const m = this.model;
     const e = this.enc;
@@ -630,7 +904,6 @@ class Lava implements GlScene {
     }
 
     // 2) pele, a cada quadro e em resolução cheia
-    const C = this.progSkin;
     C.use();
     C.common(sig, pal, w, h);
     gl.bindTexture(gl.TEXTURE_2D, field.tex);
@@ -639,11 +912,20 @@ class Lava implements GlScene {
     C.v2("uFieldTex", field.w, field.h);
     C.v4("uEnc", e[0], e[1], e[2], e[3]);
     C.v2("uExt", m.ex, m.ey);
-    const c = this.colors;
-    gl.uniform3fv(C.loc("uRampF"), c, COLOR_RAMP_F, 15);
-    gl.uniform3fv(C.loc("uRampB"), c, COLOR_RAMP_B, 15);
-    gl.uniform3f(C.loc("uHalo"), c[30], c[31], c[32]);
-    gl.uniform3f(C.loc("uHaloW"), c[33], c[34], c[35]);
+    if (look === "original") {
+      const c = this.colors;
+      gl.uniform3fv(C.loc("uRampF"), c, COLOR_RAMP_F, 15);
+      gl.uniform3fv(C.loc("uRampB"), c, COLOR_RAMP_B, 15);
+      gl.uniform3f(C.loc("uHalo"), c[30], c[31], c[32]);
+      gl.uniform3f(C.loc("uHaloW"), c[33], c[34], c[35]);
+    } else {
+      gl.uniform3fv(C.loc("uLook"), this.lookColors);
+      C.f("uHeat", st.heat);
+      // grão: semente inteira nova a cada MATTE_GRAIN_EVERY quadros (pequena,
+      // o hash sem seno perde precisão com coordenada grande)
+      const g = Math.floor(this.frames / MATTE_GRAIN_EVERY) % 997;
+      C.v2("uGrain", (g * 37) % 251, (g * 61) % 241);
+    }
     C.f("uMidHeat", LAVA_MID_HEAT * drive(sig.midLift));
     C.f("uDebug", debugMask ? 1 : 0);
     if (kickProbe) C.v2("uKick", kickProbe.y, kickProbe.amp);
@@ -654,7 +936,8 @@ class Lava implements GlScene {
 
   dispose(): void {
     this.progField.dispose();
-    this.progSkin.dispose();
+    for (const p of this.skins.values()) p.dispose();
+    this.skins.clear();
     this.field?.dispose();
     this.field = null;
     fieldFormat = null;

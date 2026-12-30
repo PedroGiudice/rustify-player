@@ -11,11 +11,16 @@ import { ensureInkContrast } from "../lib/color";
 import { CALM_SPEED } from "../gl/signal";
 import { AMBIENT_BLUR_PX, clampAmbientBlur } from "../gl/ambient";
 import {
+  glLavaLook,
   glReliefStyle,
+  isLavaLook,
   isSceneKey,
+  LAVA_LOOK_DEFAULT,
   RELIEF_DEFAULT,
   sanitizeReliefStyle,
+  setGlLavaLook,
   setGlReliefStyle,
+  type LavaLook,
   type ReliefLines,
   type ReliefShape,
   type ReliefSurface,
@@ -133,6 +138,9 @@ export interface TweaksState {
   reliefLines: ReliefLines;
   reliefShape: ReliefShape;
   reliefSurface: ReliefSurface;
+  /** Visual da Lava (variantes em avaliação, gl/meta.ts LAVA_LOOKS).
+      Espelhado em setGlLavaLook — a cena lê de lá. */
+  lavaLook: LavaLook;
 
   /** Controle remoto (ponte MCP, cadeado de 29/10/2026). Desligado (o
       padrão), a ponte do app recusa todo comando que lê ou mexe na tela;
@@ -180,6 +188,7 @@ export const DEFAULTS: TweaksState = {
   reliefLines: RELIEF_DEFAULT.lines,
   reliefShape: RELIEF_DEFAULT.shape,
   reliefSurface: RELIEF_DEFAULT.surface,
+  lavaLook: LAVA_LOOK_DEFAULT,
 };
 
 // ── Dirty tracking ────────────────────────────────────────────
@@ -681,6 +690,8 @@ export function loadTweaks() {
     next.reliefLines = relief.lines;
     next.reliefShape = relief.shape;
     next.reliefSurface = relief.surface;
+    // Visual da Lava salvo por outra versão (variante que saiu) cai no padrão.
+    if (!isLavaLook(next.lavaLook)) next.lavaLook = LAVA_LOOK_DEFAULT;
 
     // Migracao: sidebar "collapsed"/"expanded" -> "icons"/"labels"
     if (saved.sidebar === "collapsed") next.sidebar = "icons";
@@ -770,6 +781,13 @@ createEffect(() => {
   if (cur.lines !== next.lines || cur.shape !== next.shape || cur.surface !== next.surface) {
     setGlReliefStyle(next);
   }
+});
+
+// Espelho do visual da Lava, pelo mesmo motivo (e só quando muda).
+createEffect(() => {
+  const s = state();
+  const next = isLavaLook(s.lavaLook) ? s.lavaLook : LAVA_LOOK_DEFAULT;
+  if (untrack(glLavaLook) !== next) setGlLavaLook(next);
 });
 
 createEffect(() => {
