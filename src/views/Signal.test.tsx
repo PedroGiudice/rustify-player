@@ -89,6 +89,23 @@ describe("Signal view", () => {
     expect(panels.length).toBe(3);
   });
 
+  // Tela larga: o EQ fica na coluna principal e os dois estágios de
+  // dinâmica sobem para a faixa lateral. A ordem do DOM segue a do sinal,
+  // que é a ordem de leitura e do Tab nas duas disposições.
+  it("EQ na coluna principal; Limitador e Grave na faixa lateral, na ordem do sinal", () => {
+    const { container } = render(() => <Signal />);
+    const titles = (root: Element) =>
+      Array.from(root.querySelectorAll(".sig-panel__title")).map((t) => t.textContent);
+    const main = container.querySelector(".sig > .sig-main")!;
+    const rail = container.querySelector(".sig > .sig-rail")!;
+    expect(titles(main)).toEqual(["Equalizador paramétrico"]);
+    expect(titles(rail)).toEqual(["Limitador", "Reforço de grave"]);
+    expect(main.querySelector(".sig-master-bar")).toBeTruthy();
+    expect(main.querySelector(".sig-stat-row")).toBeTruthy();
+    expect(main.querySelector(".sig-presets")).toBeTruthy();
+    expect(titles(container)).toEqual(["Equalizador paramétrico", "Limitador", "Reforço de grave"]);
+  });
+
   it("não simula estágios inexistentes: sem painel Roadmap (estsig-14)", () => {
     const { container } = render(() => <Signal />);
     expect(container.querySelector(".plug-card")).toBeNull();

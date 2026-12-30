@@ -3241,13 +3241,49 @@ html { --glow: 0; }
    SIGNAL — DSP chain (EQ curve, faders, band editor, Limiter, Bass)
    Portado do HTML referencia (handoff signal-screens, T6).
    ════════════════════════════════════════════════════════════ */
+/* A vista é container de largura: a .sig escolhe entre uma e duas colunas
+   pela largura DELA (barra lateral aberta ou só ícones, zoom do Tweaks),
+   não pela da janela. */
+.view--sig { container: sig / inline-size; }
 .sig {
   padding: var(--space-top) var(--space-gutter) var(--space-end);
   display: flex;
   flex-direction: column;
   gap: var(--space-block-tight);
-  /* B21: na tela larga a curva virava faixa de 8:1. */
-  max-width: 1180px;
+}
+.sig-main,
+.sig-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-block-tight);
+  min-width: 0;
+}
+/* Tela larga (30/12): o teto de 1180 px colado à esquerda (B21, para a curva
+   não virar faixa de 8:1) deixava um terço da tela do CEO vazio. Agora a
+   coluna principal segue com a largura de antes e o Limitador e o Grave
+   sobem para uma faixa lateral; sem teto de largura, quem contém a curva
+   é a proporção dela (.eq-canvas-wrap, no máximo 5:1).
+   O corte é em pixel de TELA: o WebKitGTK compara a consulta com a largura
+   já multiplicada pelo zoom do Tweaks (DESIGN.md, "Containers, não
+   viewport"). No monitor do CEO (zoom 1,1) a coluna principal tem 1067 px
+   de CSS; no pior caso (zoom 1,25, janela no corte) nasce com ~730, e o
+   rodapé do EQ se acomoda sozinho (.eq-gains). */
+@container sig (min-width: 1560px) {
+  .sig {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(420px, 30%, 520px);
+    align-items: start;
+  }
+  /* Na faixa lateral cada parâmetro ocupa a linha inteira: em duas colunas
+     o slider ficaria com menos de 30 px. */
+  .sig-rail .params { grid-template-columns: 1fr; }
+  .sig-rail .lim-selects { grid-template-columns: 1fr 1fr; }
+  /* O resumo do cabeçalho repete o cartão de estado e as linhas logo abaixo. */
+  .sig-rail .sig-panel__meta { display: none; }
+  .sig-rail .sig-panel__head .tog { margin-left: auto; }
+  /* Título e interruptor na primeira linha, a explicação embaixo. */
+  .sig-rail .alr__head { flex-wrap: wrap; row-gap: 4px; }
+  .sig-rail .alr__hint { order: 1; flex-basis: 100%; }
 }
 /* Recusa do motor (A32): o ajuste não valeu; [Reaplicar] reenvia tudo. */
 .sig-alert {
@@ -3440,12 +3476,20 @@ html { --glow: 0; }
   background: var(--bg-sunken);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-md);
-  /* B21: a curva é o destaque da tela (era 180 px). */
-  height: 260px;
+  /* B21: a curva é o destaque da tela (era 180 px). 260 px é o piso; em
+     coluna mais larga que 1300 px ela cresce junto e não passa de 5:1
+     (com altura fixa virava faixa). */
+  min-height: 260px;
+  aspect-ratio: 5 / 1;
+  /* Sem isto o piso de altura vira piso de LARGURA pela proporção (260 x 5
+     = 1300 px) e o quadro vaza da coluna (medido no ui-lab). */
+  min-width: 0;
   overflow: hidden;
   margin-bottom: 4px;
 }
-.eq-canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+/* Absoluto: a altura do quadro vem da proporção ou do piso, e o canvas
+   acompanha a que valer (porcentagem de altura não resolve contra piso). */
+.eq-canvas-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* Rótulos nos valores reais da curva: ±R em 5%/95% e ±R/2 em 27,5%/72,5%
    da altura (EqCanvas: dbToY usa 90% da meia-altura). */
 .eq-yaxis {
@@ -3760,9 +3804,11 @@ html { --glow: 0; }
   color: var(--fg-5);
   margin-bottom: 4px;
 }
+/* Lado a lado enquanto cada ganho tem 320 px (slider de ~90); abaixo
+   disso, um por linha, com o slider inteiro. */
 .eq-gains {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 18px;
 }
 

@@ -235,7 +235,7 @@ export default function Signal() {
   }
 
   return (
-    <article class="view">
+    <article class="view view--sig">
       <header class="view__head">
         <div>
           <h1>Signal</h1>
@@ -245,324 +245,334 @@ export default function Signal() {
 
       <div class="sig">
 
-        {/* ── Recusa do motor (A32): o ajuste não valeu, e a tela diz. ── */}
-        <Show when={dspError()}>
-          {(err) => (
-            <div class="sig-alert" role="alert">
-              <span class="sig-alert__text" title={err().detail}>{err().message}</span>
-              <button type="button" class="sig-pbtn" onClick={() => void reapplyDsp()}>
-                Reaplicar
-              </button>
+        {/* Coluna principal: visão da cadeia, presets e o EQ. Em tela larga a
+            .sig vira duas colunas (regra @container sig no CSS); a ordem do DOM
+            segue a do sinal, que é a de leitura e a do Tab nas duas disposições. */}
+        <div class="sig-main">
+
+          {/* ── Recusa do motor (A32): o ajuste não valeu, e a tela diz. ── */}
+          <Show when={dspError()}>
+            {(err) => (
+              <div class="sig-alert" role="alert">
+                <span class="sig-alert__text" title={err().detail}>{err().message}</span>
+                <button type="button" class="sig-pbtn" onClick={() => void reapplyDsp()}>
+                  Reaplicar
+                </button>
+              </div>
+            )}
+          </Show>
+
+          {/* ── Master (bypass) bar ──
+              Mesma polaridade dos interruptores dos estágios: ligado = processando.
+              O bypass não alcança a normalização (norm_gain), que é do Tweaks. */}
+          <div class="sig-master-bar">
+            <div class="sig-master-bar__meta">
+              <h3 class="sig-master-bar__title" id="sig-master-label">Cadeia DSP</h3>
+              <span class="sig-master-bar__sub">
+                EQ, limitador e grave <b>{dsp.bypass ? "ignorados" : "processando"}</b>. A normalização fica no Tweaks.
+              </span>
             </div>
-          )}
-        </Show>
-
-        {/* ── Master (bypass) bar ──
-            Mesma polaridade dos interruptores dos estágios: ligado = processando.
-            O bypass não alcança a normalização (norm_gain), que é do Tweaks. */}
-        <div class="sig-master-bar">
-          <div class="sig-master-bar__meta">
-            <h3 class="sig-master-bar__title" id="sig-master-label">Cadeia DSP</h3>
-            <span class="sig-master-bar__sub">
-              EQ, limitador e grave <b>{dsp.bypass ? "ignorados" : "processando"}</b>. A normalização fica no Tweaks.
-            </span>
+            <Switch
+              checked={!dsp.bypass}
+              onChange={toggleBypass}
+              labelledBy="sig-master-label"
+              title={dsp.bypass ? "Religar EQ, limitador e grave" : "Ignorar EQ, limitador e grave (bypass)"}
+            />
           </div>
-          <Switch
-            checked={!dsp.bypass}
-            onChange={toggleBypass}
-            labelledBy="sig-master-label"
-            title={dsp.bypass ? "Religar EQ, limitador e grave" : "Ignorar EQ, limitador e grave (bypass)"}
-          />
-        </div>
 
-        {/* ── Linha de estado (B21): os cartões, na ordem real do sinal
-            (EQ → norm_gain → Limiter → Bass, dsp.rs). É o único lugar que
-            diz o estado de cada estágio; o fluxo de nós fixos e os selos
-            saíram. ── */}
-        <div class="sig-stat-row">
-          <StatTile
-            label="EQ"
-            on={eqLive()}
-            value={eqLive() ? `${dsp.eq.bands.length} bandas` : offLabel()}
-            sub={`${FILTER_MODES[dsp.eq.bands[dsp.activeBand]?.filterMode ?? 6]} · modo ${ENGINE_MODES[dsp.eq.mode]}`}
-          />
-          <StatTile
-            label="Normalização"
-            on={normLive()}
-            value={normLive() ? `${tweaks().loudnessTarget.toFixed(1).replace(".", ",")} LUFS` : "desligada"}
-            sub="por faixa · no Tweaks"
-          />
-          <StatTile
-            label="Limitador"
-            on={limLive()}
-            value={limLive() ? `${dsp.limiter.threshold.toFixed(1)} dB` : offLabel()}
-            sub={`${LIMITER_MODES[dsp.limiter.mode]} · antecipação ${dsp.limiter.lookahead.toFixed(1)} ms`}
-          />
-          <StatTile
-            label="Grave"
-            on={bassLive()}
-            value={bassLive() ? `${dsp.bass.amount.toFixed(1)} dB` : offLabel()}
-            sub={`escopo ${dsp.bass.freq.toFixed(0)} Hz · piso ${dsp.bass.floor.toFixed(0)} Hz`}
-          />
-        </div>
+          {/* ── Linha de estado (B21): os cartões, na ordem real do sinal
+              (EQ → norm_gain → Limiter → Bass, dsp.rs). É o único lugar que
+              diz o estado de cada estágio; o fluxo de nós fixos e os selos
+              saíram. ── */}
+          <div class="sig-stat-row">
+            <StatTile
+              label="EQ"
+              on={eqLive()}
+              value={eqLive() ? `${dsp.eq.bands.length} bandas` : offLabel()}
+              sub={`${FILTER_MODES[dsp.eq.bands[dsp.activeBand]?.filterMode ?? 6]} · modo ${ENGINE_MODES[dsp.eq.mode]}`}
+            />
+            <StatTile
+              label="Normalização"
+              on={normLive()}
+              value={normLive() ? `${tweaks().loudnessTarget.toFixed(1).replace(".", ",")} LUFS` : "desligada"}
+              sub="por faixa · no Tweaks"
+            />
+            <StatTile
+              label="Limitador"
+              on={limLive()}
+              value={limLive() ? `${dsp.limiter.threshold.toFixed(1)} dB` : offLabel()}
+              sub={`${LIMITER_MODES[dsp.limiter.mode]} · antecipação ${dsp.limiter.lookahead.toFixed(1)} ms`}
+            />
+            <StatTile
+              label="Grave"
+              on={bassLive()}
+              value={bassLive() ? `${dsp.bass.amount.toFixed(1)} dB` : offLabel()}
+              sub={`escopo ${dsp.bass.freq.toFixed(0)} Hz · piso ${dsp.bass.floor.toFixed(0)} Hz`}
+            />
+          </div>
 
-        {/* ── Presets ── */}
-        <div class="sig-presets">
-          <div class="sig-preset-chips">
-            <span class="sig-preset-chips__label">Presets</span>
-            <button
-              class="sig-pre"
-              aria-pressed={activePreset() === FLAT_PRESET ? "true" : undefined}
-              onClick={() => handlePresetClick(FLAT_PRESET)}
-              title="Zera todas as bandas (0 dB)"
-            >
-              {FLAT_PRESET}
-            </button>
-            <button
-              class="sig-pre"
-              aria-pressed={activePreset() === DEFAULT_PRESET ? "true" : undefined}
-              onClick={() => handlePresetClick(DEFAULT_PRESET)}
-              title="Aplica a curva padrão do Rustify"
-            >
-              {DEFAULT_PRESET}
-            </button>
-            <For each={presets()}>{(p) => (
+          {/* ── Presets ── */}
+          <div class="sig-presets">
+            <div class="sig-preset-chips">
+              <span class="sig-preset-chips__label">Presets</span>
               <button
                 class="sig-pre"
-                aria-pressed={activePreset() === p.name ? "true" : undefined}
-                onClick={() => handlePresetClick(p.name)}
-                title={`Aplica o preset "${p.name}"`}
+                aria-pressed={activePreset() === FLAT_PRESET ? "true" : undefined}
+                onClick={() => handlePresetClick(FLAT_PRESET)}
+                title="Zera todas as bandas (0 dB)"
               >
-                {p.name}
+                {FLAT_PRESET}
               </button>
-            )}</For>
-            <Show when={presets().length === 0}>
-              <span class="sig-preset-chips__empty">
-                Nenhum preset salvo: use Salvar ou Importar .json
-              </span>
-            </Show>
-          </div>
-          <div class="sig-preset-actions">
-            <button class="sig-pbtn" onClick={handleSave} title="Salva o ajuste atual como preset novo">
-              {/* @ts-ignore */}
-              <iconify-icon icon="lucide:save" noobserver />Salvar
-            </button>
-            {/* Renomear e apagar só existem para preset próprio (A32): nos de
-                fábrica (Flat, Padrão) ficavam acesos e mortos. */}
-            <Show when={ownPreset()}>
-              <button class="sig-pbtn" onClick={handleRename} title="Renomeia o preset selecionado">
-                {/* @ts-ignore */}
-                <iconify-icon icon="lucide:pencil" noobserver />Renomear
-              </button>
-              {/* Arma e confirma (B4): o 1º clique pede o 2º, e desarma sozinho. */}
               <button
-                class="sig-pbtn"
-                classList={{ "is-armed": deleteArmed() }}
-                onClick={handleDelete}
-                title={deleteArmed() ? "Clique de novo para apagar" : "Apaga o preset selecionado"}
-                aria-label={deleteArmed() ? `Confirmar: apagar o preset ${activePreset()}` : `Apagar o preset ${activePreset()}`}
+                class="sig-pre"
+                aria-pressed={activePreset() === DEFAULT_PRESET ? "true" : undefined}
+                onClick={() => handlePresetClick(DEFAULT_PRESET)}
+                title="Aplica a curva padrão do Rustify"
               >
-                {/* @ts-ignore */}
-                <iconify-icon icon="lucide:trash-2" noobserver />{deleteArmed() ? "Apagar?" : "Apagar"}
+                {DEFAULT_PRESET}
               </button>
-            </Show>
-            <button class="sig-pbtn" onClick={handleImport} title="Importa um preset do EasyEffects (.json)">
-              {/* @ts-ignore */}
-              <iconify-icon icon="lucide:upload" noobserver />Importar .json
-            </button>
-            <button class="sig-pbtn" onClick={handleExport} title="Exporta o ajuste atual como JSON do EasyEffects">
-              {/* @ts-ignore */}
-              <iconify-icon icon="lucide:download" noobserver />Exportar
-            </button>
-          </div>
-        </div>
-
-        {/* ── Parametric EQ panel ── */}
-        <div class="sig-panel" data-live={eqLive() ? "true" : "false"}>
-          <div class="sig-panel__head">
-            <h3 class="sig-panel__title" id="sig-eq-label">Equalizador paramétrico</h3>
-            <Show when={!eqLive()}><span class="sig-panel__state">{offLabel()}</span></Show>
-            <span class="sig-panel__meta">
-              modo <b>{ENGINE_MODES[dsp.eq.mode]}</b> · ganho <b>{dsp.eq.input_gain.toFixed(1)}</b> / <b>{dsp.eq.output_gain.toFixed(1)}</b> dB
-            </span>
-            <Switch checked={dsp.eq.enabled} onChange={toggleEq} labelledBy="sig-eq-label" variant="blue" />
-          </div>
-          <div class="sig-panel__body">
-
-            <EqCanvas bands={dsp.eq.bands} activeBand={dsp.activeBand} eqLive={eqLive()} />
-
-            <div class="faders">
-              <For each={dsp.eq.bands}>{(band, i) => (
-                <Fader
-                  bandIdx={i()}
-                  freq={band.freq}
-                  gainDb={band.gain_db}
-                  active={dsp.activeBand === i()}
-                  onActivate={() => setActiveBand(i())}
-                  onChange={(db) => setEqBandGain(i(), db)}
-                />
+              <For each={presets()}>{(p) => (
+                <button
+                  class="sig-pre"
+                  aria-pressed={activePreset() === p.name ? "true" : undefined}
+                  onClick={() => handlePresetClick(p.name)}
+                  title={`Aplica o preset "${p.name}"`}
+                >
+                  {p.name}
+                </button>
               )}</For>
+              <Show when={presets().length === 0}>
+                <span class="sig-preset-chips__empty">
+                  Nenhum preset salvo: use Salvar ou Importar .json
+                </span>
+              </Show>
             </div>
+            <div class="sig-preset-actions">
+              <button class="sig-pbtn" onClick={handleSave} title="Salva o ajuste atual como preset novo">
+                {/* @ts-ignore */}
+                <iconify-icon icon="lucide:save" noobserver />Salvar
+              </button>
+              {/* Renomear e apagar só existem para preset próprio (A32): nos de
+                  fábrica (Flat, Padrão) ficavam acesos e mortos. */}
+              <Show when={ownPreset()}>
+                <button class="sig-pbtn" onClick={handleRename} title="Renomeia o preset selecionado">
+                  {/* @ts-ignore */}
+                  <iconify-icon icon="lucide:pencil" noobserver />Renomear
+                </button>
+                {/* Arma e confirma (B4): o 1º clique pede o 2º, e desarma sozinho. */}
+                <button
+                  class="sig-pbtn"
+                  classList={{ "is-armed": deleteArmed() }}
+                  onClick={handleDelete}
+                  title={deleteArmed() ? "Clique de novo para apagar" : "Apaga o preset selecionado"}
+                  aria-label={deleteArmed() ? `Confirmar: apagar o preset ${activePreset()}` : `Apagar o preset ${activePreset()}`}
+                >
+                  {/* @ts-ignore */}
+                  <iconify-icon icon="lucide:trash-2" noobserver />{deleteArmed() ? "Apagar?" : "Apagar"}
+                </button>
+              </Show>
+              <button class="sig-pbtn" onClick={handleImport} title="Importa um preset do EasyEffects (.json)">
+                {/* @ts-ignore */}
+                <iconify-icon icon="lucide:upload" noobserver />Importar .json
+              </button>
+              <button class="sig-pbtn" onClick={handleExport} title="Exporta o ajuste atual como JSON do EasyEffects">
+                {/* @ts-ignore */}
+                <iconify-icon icon="lucide:download" noobserver />Exportar
+              </button>
+            </div>
+          </div>
 
-            <BandDetail />
+          {/* ── Parametric EQ panel ── */}
+          <div class="sig-panel" data-live={eqLive() ? "true" : "false"}>
+            <div class="sig-panel__head">
+              <h3 class="sig-panel__title" id="sig-eq-label">Equalizador paramétrico</h3>
+              <Show when={!eqLive()}><span class="sig-panel__state">{offLabel()}</span></Show>
+              <span class="sig-panel__meta">
+                modo <b>{ENGINE_MODES[dsp.eq.mode]}</b> · ganho <b>{dsp.eq.input_gain.toFixed(1)}</b> / <b>{dsp.eq.output_gain.toFixed(1)}</b> dB
+              </span>
+              <Switch checked={dsp.eq.enabled} onChange={toggleEq} labelledBy="sig-eq-label" variant="blue" />
+            </div>
+            <div class="sig-panel__body">
 
-            {/* EQ footer: engine mode + I/O gain */}
-            <div class="eq-footer">
-              <div>
-                <div class="mode-group__label">Modo do motor</div>
-                <div class="segmented">
-                  <For each={ENGINE_MODES}>{(name, i) => (
-                    <button
-                      aria-pressed={dsp.eq.mode === i() ? "true" : undefined}
-                      onClick={() => setEqMode(i())}
-                    >
-                      {name}
-                    </button>
-                  )}</For>
+              <EqCanvas bands={dsp.eq.bands} activeBand={dsp.activeBand} eqLive={eqLive()} />
+
+              <div class="faders">
+                <For each={dsp.eq.bands}>{(band, i) => (
+                  <Fader
+                    bandIdx={i()}
+                    freq={band.freq}
+                    gainDb={band.gain_db}
+                    active={dsp.activeBand === i()}
+                    onActivate={() => setActiveBand(i())}
+                    onChange={(db) => setEqBandGain(i(), db)}
+                  />
+                )}</For>
+              </div>
+
+              <BandDetail />
+
+              {/* EQ footer: engine mode + I/O gain */}
+              <div class="eq-footer">
+                <div>
+                  <div class="mode-group__label">Modo do motor</div>
+                  <div class="segmented">
+                    <For each={ENGINE_MODES}>{(name, i) => (
+                      <button
+                        aria-pressed={dsp.eq.mode === i() ? "true" : undefined}
+                        onClick={() => setEqMode(i())}
+                      >
+                        {name}
+                      </button>
+                    )}</For>
+                  </div>
+                </div>
+                <div class="eq-gains">
+                  <ParamRow
+                    label="Ganho de entrada"
+                    value={dsp.eq.input_gain}
+                    min={-12}
+                    max={12}
+                    unit="dB"
+                    onInput={(v) => setEqGain(v, dsp.eq.output_gain)}
+                  />
+                  <ParamRow
+                    label="Ganho de saída"
+                    value={dsp.eq.output_gain}
+                    min={-12}
+                    max={12}
+                    unit="dB"
+                    onInput={(v) => setEqGain(dsp.eq.input_gain, v)}
+                  />
                 </div>
               </div>
-              <div class="eq-gains">
-                <ParamRow
-                  label="Ganho de entrada"
-                  value={dsp.eq.input_gain}
-                  min={-12}
-                  max={12}
-                  unit="dB"
-                  onInput={(v) => setEqGain(v, dsp.eq.output_gain)}
-                />
-                <ParamRow
-                  label="Ganho de saída"
-                  value={dsp.eq.output_gain}
-                  min={-12}
-                  max={12}
-                  unit="dB"
-                  onInput={(v) => setEqGain(dsp.eq.input_gain, v)}
-                />
-              </div>
-            </div>
 
+            </div>
           </div>
         </div>
 
-        {/* ── Limiter panel ── */}
-        <div class="sig-panel" data-live={limLive() ? "true" : "false"}>
-          <div class="sig-panel__head">
-            <h3 class="sig-panel__title" id="sig-lim-label">Limitador</h3>
-            <Show when={!limLive()}><span class="sig-panel__state">{offLabel()}</span></Show>
-            <span class="sig-panel__meta">
-              limiar <b>{dsp.limiter.threshold.toFixed(1)}</b> dB · vínculo estéreo <b>{dsp.limiter.stereo_link.toFixed(0)}</b>%
-            </span>
-            <Switch checked={dsp.limiter.enabled} onChange={toggleLimiter} labelledBy="sig-lim-label" variant="blue" />
-          </div>
-          <div class="sig-panel__body">
+        {/* Faixa lateral: os dois estágios de dinâmica. */}
+        <div class="sig-rail">
 
-            <div class="lim-selects">
-              <Select
-                label="Modo"
-                title="Curva do limitador (nomes do LSP): Herm e Exp mudam o quão suave ele age; Thin, Wide, Tail e Duck mudam a forma da redução."
-                options={LIMITER_MODES}
-                value={dsp.limiter.mode}
-                onChange={setLimiterMode}
-              />
-              <Select
-                label="Sobreamostragem"
-                title="Calcula o limitador em taxa maior para evitar picos entre amostras. Mais alto = mais CPU."
-                options={LIMITER_OVS}
-                value={dsp.limiter.ovs}
-                onChange={setLimiterOvs}
-              />
-              <Select
-                label="Dither"
-                title="Ruído mínimo somado na redução de bits da saída. Nenhum é o padrão."
-                options={LIMITER_DITHER}
-                value={dsp.limiter.dither}
-                onChange={setLimiterDither}
-              />
-              <div class="lim-boost">
-                <span class="lim-boost__label" id="sig-boost-label">Boost</span>
-                <Switch
-                  checked={dsp.limiter.boost}
-                  onChange={() => setLimiterBoost(!dsp.limiter.boost)}
-                  labelledBy="sig-boost-label"
-                />
-              </div>
+          {/* ── Limiter panel ── */}
+          <div class="sig-panel" data-live={limLive() ? "true" : "false"}>
+            <div class="sig-panel__head">
+              <h3 class="sig-panel__title" id="sig-lim-label">Limitador</h3>
+              <Show when={!limLive()}><span class="sig-panel__state">{offLabel()}</span></Show>
+              <span class="sig-panel__meta">
+                limiar <b>{dsp.limiter.threshold.toFixed(1)}</b> dB · vínculo estéreo <b>{dsp.limiter.stereo_link.toFixed(0)}</b>%
+              </span>
+              <Switch checked={dsp.limiter.enabled} onChange={toggleLimiter} labelledBy="sig-lim-label" variant="blue" />
             </div>
+            <div class="sig-panel__body">
 
-            <div class="params">
-              <ParamRow label="Limiar" value={dsp.limiter.threshold} min={-60} max={0} unit="dB" decimals={1} onInput={setLimiterThreshold} />
-              <ParamRow label="Joelho" value={dsp.limiter.knee} min={0} max={12} unit="dB" decimals={1} onInput={setLimiterKnee} />
-              <ParamRow label="Antecipação" value={dsp.limiter.lookahead} min={0} max={20} unit="ms" decimals={1} onInput={setLimiterLookahead} />
-              <ParamRow label="Ataque" value={dsp.limiter.attack} min={0.1} max={20} unit="ms" decimals={1} onInput={setLimiterAttack} />
-              <ParamRow label="Liberação" value={dsp.limiter.release} min={0.1} max={20} unit="ms" decimals={1} onInput={setLimiterRelease} />
-              <ParamRow label="Pré-amp do side-chain" value={dsp.limiter.sc_preamp} min={-10} max={10} unit="dB" decimals={1} onInput={setLimiterScPreamp} />
-              <ParamRow label="Vínculo estéreo" value={dsp.limiter.stereo_link} min={0} max={100} unit="%" decimals={0} onInput={setLimiterStereoLink} />
-              <ParamRow label="Ganho de entrada" value={dsp.limiter.input_gain} min={-12} max={12} unit="dB" decimals={1} onInput={(v) => setLimiterGain(v, dsp.limiter.output_gain)} />
-              <ParamRow label="Ganho de saída" value={dsp.limiter.output_gain} min={-12} max={12} unit="dB" decimals={1} onInput={(v) => setLimiterGain(dsp.limiter.input_gain, v)} />
-            </div>
-
-            <div class="alr">
-              <div class="alr__head">
-                <span class="alr__title" id="sig-alr-label">Liberação automática (ALR)</span>
-                <span class="alr__hint">estabiliza o ataque e a liberação ao longo do tempo</span>
-                <Switch
-                  checked={dsp.limiter.alr}
-                  onChange={() => setLimiterAlr(!dsp.limiter.alr)}
-                  labelledBy="sig-alr-label"
-                  style={{ "margin-left": "auto" }}
+              <div class="lim-selects">
+                <Select
+                  label="Modo"
+                  title="Curva do limitador (nomes do LSP): Herm e Exp mudam o quão suave ele age; Thin, Wide, Tail e Duck mudam a forma da redução."
+                  options={LIMITER_MODES}
+                  value={dsp.limiter.mode}
+                  onChange={setLimiterMode}
                 />
+                <Select
+                  label="Sobreamostragem"
+                  title="Calcula o limitador em taxa maior para evitar picos entre amostras. Mais alto = mais CPU."
+                  options={LIMITER_OVS}
+                  value={dsp.limiter.ovs}
+                  onChange={setLimiterOvs}
+                />
+                <Select
+                  label="Dither"
+                  title="Ruído mínimo somado na redução de bits da saída. Nenhum é o padrão."
+                  options={LIMITER_DITHER}
+                  value={dsp.limiter.dither}
+                  onChange={setLimiterDither}
+                />
+                <div class="lim-boost">
+                  <span class="lim-boost__label" id="sig-boost-label">Boost</span>
+                  <Switch
+                    checked={dsp.limiter.boost}
+                    onChange={() => setLimiterBoost(!dsp.limiter.boost)}
+                    labelledBy="sig-boost-label"
+                  />
+                </div>
               </div>
+
               <div class="params">
-                <ParamRow label="Ataque do ALR" value={dsp.limiter.alr_attack} min={0.1} max={200} unit="ms" decimals={1} onInput={setLimiterAlrAttack} />
-                <ParamRow label="Liberação do ALR" value={dsp.limiter.alr_release} min={1} max={1000} unit="ms" decimals={0} onInput={setLimiterAlrRelease} />
+                <ParamRow label="Limiar" value={dsp.limiter.threshold} min={-60} max={0} unit="dB" decimals={1} onInput={setLimiterThreshold} />
+                <ParamRow label="Joelho" value={dsp.limiter.knee} min={0} max={12} unit="dB" decimals={1} onInput={setLimiterKnee} />
+                <ParamRow label="Antecipação" value={dsp.limiter.lookahead} min={0} max={20} unit="ms" decimals={1} onInput={setLimiterLookahead} />
+                <ParamRow label="Ataque" value={dsp.limiter.attack} min={0.1} max={20} unit="ms" decimals={1} onInput={setLimiterAttack} />
+                <ParamRow label="Liberação" value={dsp.limiter.release} min={0.1} max={20} unit="ms" decimals={1} onInput={setLimiterRelease} />
+                <ParamRow label="Pré-amp do side-chain" value={dsp.limiter.sc_preamp} min={-10} max={10} unit="dB" decimals={1} onInput={setLimiterScPreamp} />
+                <ParamRow label="Vínculo estéreo" value={dsp.limiter.stereo_link} min={0} max={100} unit="%" decimals={0} onInput={setLimiterStereoLink} />
+                <ParamRow label="Ganho de entrada" value={dsp.limiter.input_gain} min={-12} max={12} unit="dB" decimals={1} onInput={(v) => setLimiterGain(v, dsp.limiter.output_gain)} />
+                <ParamRow label="Ganho de saída" value={dsp.limiter.output_gain} min={-12} max={12} unit="dB" decimals={1} onInput={(v) => setLimiterGain(dsp.limiter.input_gain, v)} />
               </div>
-            </div>
 
+              <div class="alr">
+                <div class="alr__head">
+                  <span class="alr__title" id="sig-alr-label">Liberação automática (ALR)</span>
+                  <span class="alr__hint">estabiliza o ataque e a liberação ao longo do tempo</span>
+                  <Switch
+                    checked={dsp.limiter.alr}
+                    onChange={() => setLimiterAlr(!dsp.limiter.alr)}
+                    labelledBy="sig-alr-label"
+                    style={{ "margin-left": "auto" }}
+                  />
+                </div>
+                <div class="params">
+                  <ParamRow label="Ataque do ALR" value={dsp.limiter.alr_attack} min={0.1} max={200} unit="ms" decimals={1} onInput={setLimiterAlrAttack} />
+                  <ParamRow label="Liberação do ALR" value={dsp.limiter.alr_release} min={1} max={1000} unit="ms" decimals={0} onInput={setLimiterAlrRelease} />
+                </div>
+              </div>
+
+            </div>
           </div>
-        </div>
 
-        {/* ── Bass Enhancer panel ── */}
-        <div class="sig-panel" data-live={bassLive() ? "true" : "false"}>
-          <div class="sig-panel__head">
-            <h3 class="sig-panel__title" id="sig-bass-label">Reforço de grave</h3>
-            <Show when={!bassLive()}><span class="sig-panel__state">{offLabel()}</span></Show>
-            <span class="sig-panel__meta">
-              quantidade <b>{dsp.bass.amount.toFixed(1)}</b> dB · escopo <b>{dsp.bass.freq.toFixed(0)}</b> Hz
-            </span>
-            <Switch checked={dsp.bass.enabled} onChange={toggleBass} labelledBy="sig-bass-label" />
-          </div>
-          <div class="sig-panel__body">
-
-            <div class="bass-toggles">
-              <div class="bass-toggle">
-                <span class="bass-toggle__label" id="sig-listen-label">Ouvir só o grave</span>
-                <Switch
-                  checked={dsp.bass.listen}
-                  onChange={() => setBassListen(!dsp.bass.listen)}
-                  labelledBy="sig-listen-label"
-                  title="Toca só o sinal de grave, para ajustar"
-                />
-              </div>
-              <div class="bass-toggle">
-                <span class="bass-toggle__label" id="sig-floor-label">Piso</span>
-                <Switch
-                  checked={dsp.bass.floor_active}
-                  onChange={() => setBassFloorActive(!dsp.bass.floor_active)}
-                  labelledBy="sig-floor-label"
-                  title="Liga o filtro de piso (corta abaixo da frequência do piso)"
-                />
-              </div>
+          {/* ── Bass Enhancer panel ── */}
+          <div class="sig-panel" data-live={bassLive() ? "true" : "false"}>
+            <div class="sig-panel__head">
+              <h3 class="sig-panel__title" id="sig-bass-label">Reforço de grave</h3>
+              <Show when={!bassLive()}><span class="sig-panel__state">{offLabel()}</span></Show>
+              <span class="sig-panel__meta">
+                quantidade <b>{dsp.bass.amount.toFixed(1)}</b> dB · escopo <b>{dsp.bass.freq.toFixed(0)}</b> Hz
+              </span>
+              <Switch checked={dsp.bass.enabled} onChange={toggleBass} labelledBy="sig-bass-label" />
             </div>
+            <div class="sig-panel__body">
 
-            <div class="params">
-              <ParamRow label="Quantidade" value={dsp.bass.amount} min={0} max={12} unit="dB" decimals={1} onInput={setBassAmount} />
-              <ParamRow label="Harmônicos" value={dsp.bass.drive} min={0} max={10} unit="" decimals={1} onInput={setBassDrive} />
-              <ParamRow label="Mistura" value={dsp.bass.blend} min={-1} max={1} unit="" decimals={2} onInput={setBassBlend} />
-              <ParamRow label="Escopo" value={dsp.bass.freq} min={20} max={500} unit="Hz" decimals={0} onInput={setBassFreq} />
-              <ParamRow label="Piso" value={dsp.bass.floor} min={20} max={200} unit="Hz" decimals={0} onInput={setBassFloor} />
-              <ParamRow label="Ganho de entrada" value={dsp.bass.input_gain} min={-12} max={12} unit="dB" decimals={1} onInput={(v) => setBassLevels(v, dsp.bass.output_gain)} />
-              <ParamRow label="Ganho de saída" value={dsp.bass.output_gain} min={-12} max={12} unit="dB" decimals={1} onInput={(v) => setBassLevels(dsp.bass.input_gain, v)} />
+              <div class="bass-toggles">
+                <div class="bass-toggle">
+                  <span class="bass-toggle__label" id="sig-listen-label">Ouvir só o grave</span>
+                  <Switch
+                    checked={dsp.bass.listen}
+                    onChange={() => setBassListen(!dsp.bass.listen)}
+                    labelledBy="sig-listen-label"
+                    title="Toca só o sinal de grave, para ajustar"
+                  />
+                </div>
+                <div class="bass-toggle">
+                  <span class="bass-toggle__label" id="sig-floor-label">Piso</span>
+                  <Switch
+                    checked={dsp.bass.floor_active}
+                    onChange={() => setBassFloorActive(!dsp.bass.floor_active)}
+                    labelledBy="sig-floor-label"
+                    title="Liga o filtro de piso (corta abaixo da frequência do piso)"
+                  />
+                </div>
+              </div>
+
+              <div class="params">
+                <ParamRow label="Quantidade" value={dsp.bass.amount} min={0} max={12} unit="dB" decimals={1} onInput={setBassAmount} />
+                <ParamRow label="Harmônicos" value={dsp.bass.drive} min={0} max={10} unit="" decimals={1} onInput={setBassDrive} />
+                <ParamRow label="Mistura" value={dsp.bass.blend} min={-1} max={1} unit="" decimals={2} onInput={setBassBlend} />
+                <ParamRow label="Escopo" value={dsp.bass.freq} min={20} max={500} unit="Hz" decimals={0} onInput={setBassFreq} />
+                <ParamRow label="Piso" value={dsp.bass.floor} min={20} max={200} unit="Hz" decimals={0} onInput={setBassFloor} />
+                <ParamRow label="Ganho de entrada" value={dsp.bass.input_gain} min={-12} max={12} unit="dB" decimals={1} onInput={(v) => setBassLevels(v, dsp.bass.output_gain)} />
+                <ParamRow label="Ganho de saída" value={dsp.bass.output_gain} min={-12} max={12} unit="dB" decimals={1} onInput={(v) => setBassLevels(dsp.bass.input_gain, v)} />
+              </div>
+
             </div>
-
           </div>
         </div>
 

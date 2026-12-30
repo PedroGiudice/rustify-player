@@ -292,4 +292,27 @@ describe("reflow por largura da barra e do Crate (B23)", () => {
     expect(block("@container crate (max-width: 1049.98px)")).toMatch(/\.crate-r-dur\s*\{\s*display:\s*none/);
     expect(block("@container crate (max-width: 759.98px)")).toMatch(/\.crate-r-main\s*\{\s*grid-column:\s*1\s*\/\s*-1/);
   });
+
+  // 30/12: com o teto de 1180 px colado à esquerda, um terço da tela do CEO
+  // (1857 px) ficava vazio. A tela larga agora ganha uma segunda coluna.
+  it("a Signal usa a largura: duas colunas na tela larga, sem teto fixo na estreita", () => {
+    expect(css).toMatch(/\.view--sig\s*\{[^}]*container:\s*sig\s*\/\s*inline-size/);
+    mount(`<div class="sig"><div class="sig-main"></div><div class="sig-rail"></div></div>`);
+    expect(styleOf(".sig").maxWidth).toBe("none");
+    expect(styleOf(".sig").display).toBe("flex");
+    const wide = block("@container sig (min-width: 1560px)");
+    expect(wide).toMatch(/\.sig\s*\{[^}]*display:\s*grid/);
+    expect(wide).toMatch(/\.sig\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+clamp\(/);
+    // Na faixa lateral os parâmetros vão a uma coluna (em duas o slider some).
+    expect(wide).toMatch(/\.sig-rail \.params\s*\{\s*grid-template-columns:\s*1fr/);
+  });
+
+  // B21 sem teto de largura: quem contém a curva é a proporção dela.
+  it("a curva do EQ tem piso de 260 px e nunca passa de 5:1", () => {
+    const wrap = css.match(/\.eq-canvas-wrap\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(wrap).toMatch(/min-height:\s*260px/);
+    expect(wrap).toMatch(/aspect-ratio:\s*5\s*\/\s*1/);
+    expect(wrap).not.toMatch(/[^-]height:\s*260px/);
+    expect(block("@container sig (min-width: 1560px)")).not.toMatch(/max-width/);
+  });
 });

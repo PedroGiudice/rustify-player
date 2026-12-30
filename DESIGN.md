@@ -645,9 +645,21 @@ existia quando o conteúdo rolava, e a vista pulava ~11 px entre telas e abas.
 trilho e canto transparentes.
 
 **Containers, não viewport.** A barra do player (container `pb`, cortes em
-1500/1300/1100 px), o lado esquerdo dela (`pbl`, 340/260) e o Crate
-(`crate`, 1050/760) quebram pela largura DELES, que muda com a barra lateral
-e o zoom do Tweaks, coisas que a viewport não vê.
+1500/1300/1100 px), o lado esquerdo dela (`pbl`, 340/260), o Crate
+(`crate`, 1050/760) e a Signal (`sig`, 1560) quebram pela largura DELES, que
+muda com a barra lateral e o zoom do Tweaks, coisas que a viewport não vê.
+O WebKitGTK compara a consulta com a largura JÁ multiplicada pelo zoom
+(medido no ui-lab em 30/12: com zoom 1,1, um corte de 1420 px troca em
+1418 px de tela, ou 1289 px de CSS): o número do corte é pixel de tela, e o
+que mora dentro precisa caber no pior zoom.
+
+**Tela larga não deixa terço vazio.** Coluna única com teto de largura,
+colada à esquerda, sobrava um terço da tela do dono (Signal até 30/12). A
+Signal acima de 1560 px vira duas colunas: a principal (visão da cadeia,
+presets e EQ, na largura que já tinha) e uma faixa lateral de 420 a 520 px
+com o Limitador e o Reforço de grave, parâmetros em uma coluna. A ordem do
+DOM segue a do sinal nas duas disposições. Quem contém a curva do EQ é a
+proporção dela (piso de 260 px, no máximo 5:1), não um teto de largura.
 
 **Densidade**: a linha de faixa tem 61 px e cinco colunas
 (`40px 1fr 220px 120px 60px`, gap 14 px, padding `10px 12px`); a tabela de
