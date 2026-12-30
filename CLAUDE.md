@@ -20,6 +20,12 @@ cargo check --manifest-path src-tauri/Cargo.toml
 `--clobber`. Bump manual (`chore: bump X.Y.Z`) ANTES de rodar, senao o .deb
 publicado da versao anterior e sobrescrito por um binario diferente com o
 mesmo nome (aconteceu na 0.2.72→0.2.73, 13/08).
+**Antes do bump, `git fetch` e olhar `origin/main`**: outra sessão pode ter
+publicado no meio (30/12/2026: a 0.2.112 saiu por outra sessão enquanto esta
+leva, já documentada como 0.2.112, estava em teste; saiu como 0.2.113). Trazer
+o `origin/main` para baixo do trabalho (`git rebase origin/main`) e só então
+escolher o número; o mesmo número em duas sessões sobrescreve o pacote da
+primeira.
 
 A cmr-auto puxa com:
 
